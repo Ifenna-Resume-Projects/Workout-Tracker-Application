@@ -1,0 +1,49 @@
+# Base configuration shared by every environment
+# ${NAME:default} = read environment variable NAME, otherwise use the default
+# In production (phase 4) everything sensitive comes from environment variables
+spring:
+  application:
+    name: workout-tracker
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/workout_tracker}
+    username: ${DB_USERNAME:workout}
+    password: ${DB_PASSWORD:workout}
+  jpa:
+    # Keep DB sessions from staying open during JSON rendering. Forces you to load 
+    # data in the service layer and prevents surprising lazy-loading queries
+    open-in-view: false
+    hibernate:
+      # Flyway OWNS the schema. Hibernate only checks entities match the tables.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC    # store/read all timestamps in UTC
+          # when lazy collections are loaded, fetch up to 50 parentes' children in ONE
+          # query instead of one query per parent (a key N+1 mitigation)
+          default_batch_fetch_size: 50
+  flyway:
+    locations: classpath:db/migration  # where V1__*.sql files live
+
+server:
+  error:
+    include-stacktrace: never   # never leak stack trackes to clients
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info    # only expose safe actuator endpoints for now
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:}
+    issuer: workout-tracker
+    expiration: 60m
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}    # Vite dev server (Phase 3)
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    

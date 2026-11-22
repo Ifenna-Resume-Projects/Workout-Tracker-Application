@@ -1,0 +1,13 @@
+# Loaded only when the "local" profile is active
+#  ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
+# Values here override applicaiton.yml
+
+app:
+  jwt:
+    # Dev-only secret (must be >= 32 characters for HS256). Prod uses the JWT_SECRET env var
+    secret: local-dev-secret-change-me-it-must-be-32-plus-chars
+
+logging:
+  level:
+    org.hibernate.SQL: debug    # print every SQL statement (great for spotting N+1)
+    org.hibernate.orm.jdbc.bind: trace    # print the parameter values bound into SQL
