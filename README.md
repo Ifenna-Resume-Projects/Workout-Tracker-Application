@@ -1,5 +1,6 @@
 # Workout Tracker
 
+![Backend CI](https://github.com/ekwunifeifenna/Workout-Tracker-Application/actions/workflows/backend-ci.yml/badge.svg)
 A web-based strength-training tracker: log workouts, build routines, and track
 progress over time. Built to demonstrate production-grade Java backend
 development: layered architecture, security, testing, CI/CD, and cloud deployment.
@@ -10,7 +11,7 @@ development: layered architecture, security, testing, CI/CD, and cloud deploymen
 |-----------|--------------------------------------------------------|
 | Language  | Java 21                                                |
 | Framework | Spring Boot 3 (Web, Data JPA, Security, Validation)    |
-| Database  | PostgreSQL 16, Flyway migrations                       |
+| Database  | PostgreSQL 16, Flyway migrations                       |s
 | Auth      | Stateless JWT (Spring Security OAuth2 Resource Server) |
 | Testing   | JUnit 5, Mockito, Testcontainers, MockMvc, JaCoCo      |
 | DevOps    | Docker, GitHub Actions (AWS in Phase 4)                |
