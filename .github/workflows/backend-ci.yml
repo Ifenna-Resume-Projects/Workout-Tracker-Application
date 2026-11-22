@@ -1,0 +1,39 @@
+# GitHub Actions runs this on every push to main and every pull request.
+name: Backend CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # No "paths:" filter on purpose. If a PR only touched docs, a path-filtered
+  # workflow wouldn't run, and the "build" check that branch protection requires
+  # would never report. GitHub would then block the merge forever.
+
+jobs:
+  build:                               # this job name becomes the status check "build"
+    runs-on: ubuntu-latest             # GitHub's Linux VM; Docker is preinstalled (Testcontainers works)
+    defaults:
+      run:
+        working-directory: backend     # every `run:` step executes inside backend/
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven                 # caches ~/.m2 so later builds are much faster
+          cache-dependency-path: backend/pom.xml
+
+      - name: Build and test
+        run: ./mvnw -B verify          # -B = batch mode (clean logs, no colours/prompts)
+
+      - name: Upload coverage report
+        if: always()                   # upload even if tests failed, to help debugging
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-report
+          path: backend/target/site/jacoco/
