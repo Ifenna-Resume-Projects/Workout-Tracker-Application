@@ -51,10 +51,12 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SCHEMA_FILE})
 add_library(workout_core
     src/db/database.cpp
     src/db/exercises.cpp
+    src/db/workouts.cpp
     src/http/json.cpp
     src/http/server.cpp
     src/services/exercises.cpp
-    src/services/validation.cpp)
+    src/services/validation.cpp
+    src/services/workouts.cpp)
 target_include_directories(workout_core PUBLIC src PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_compile_options(workout_core PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
 target_link_libraries(workout_core PUBLIC
@@ -76,7 +78,8 @@ if(BUILD_TESTING)
     add_executable(tests
         tests/database_test.cpp
         tests/exercises_test.cpp
-        tests/http_test.cpp)
+        tests/http_test.cpp
+        tests/workouts_test.cpp)
     target_link_libraries(tests PRIVATE workout_core GTest::gtest_main)
     gtest_discover_tests(tests)
 endif()

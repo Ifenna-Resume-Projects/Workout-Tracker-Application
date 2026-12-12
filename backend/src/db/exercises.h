@@ -20,4 +20,6 @@ Exercise insert_exercise(Database& db, std::int64_t user_id, std::string_view na
 // The user's exercises, sorted by name.
 std::vector<Exercise> list_exercises(Database& db, std::int64_t user_id);
 
+bool exercise_exists(Database& db, std::int64_t user_id, std::int64_t exercise_id);
+
 }  // namespace db
