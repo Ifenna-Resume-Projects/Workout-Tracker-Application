@@ -11,6 +11,10 @@ struct ValidationError : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
+struct UnauthorizedError : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
 struct NotFoundError : std::runtime_error {
     using std::runtime_error::runtime_error;
 };

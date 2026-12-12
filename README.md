@@ -5,8 +5,8 @@ framework-free TypeScript frontend.
 
 ## Build and test
 
-Needs Node 20+, CMake 3.24+, a C++20 compiler and SQLite 3.37+
-(`sudo apt install cmake g++ libsqlite3-dev`).
+Needs Node 20+, CMake 3.24+, a C++20 compiler, SQLite 3.37+ and libsodium
+(`sudo apt install cmake g++ libsqlite3-dev libsodium-dev pkg-config`).
 
 ```bash
 cmake -S backend -B build

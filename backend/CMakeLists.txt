@@ -39,6 +39,8 @@ FetchContent_Declare(json
 FetchContent_MakeAvailable(httplib json)
 
 find_package(SQLite3 3.37 REQUIRED)  # 3.37 added STRICT tables
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)
 
 # --- Schema, compiled into the binary -----------------------------------------
 set(SCHEMA_FILE ${CMAKE_CURRENT_SOURCE_DIR}/../db/schema.sql)
@@ -51,16 +53,19 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SCHEMA_FILE})
 add_library(workout_core
     src/db/database.cpp
     src/db/exercises.cpp
+    src/db/users.cpp
     src/db/workouts.cpp
     src/http/json.cpp
     src/http/server.cpp
+    src/services/auth.cpp
     src/services/exercises.cpp
     src/services/validation.cpp
     src/services/workouts.cpp)
 target_include_directories(workout_core PUBLIC src PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_compile_options(workout_core PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
 target_link_libraries(workout_core PUBLIC
-    httplib::httplib nlohmann_json::nlohmann_json SQLite::SQLite3)
+    httplib::httplib nlohmann_json::nlohmann_json SQLite::SQLite3
+    PRIVATE PkgConfig::SODIUM)
 
 add_executable(workout-tracker src/main.cpp)
 target_link_libraries(workout-tracker PRIVATE workout_core)
@@ -76,6 +81,7 @@ if(BUILD_TESTING)
     include(GoogleTest)
 
     add_executable(tests
+        tests/auth_test.cpp
         tests/database_test.cpp
         tests/exercises_test.cpp
         tests/http_test.cpp

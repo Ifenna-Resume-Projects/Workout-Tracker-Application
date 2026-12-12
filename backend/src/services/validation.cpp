@@ -6,15 +6,11 @@
 
 namespace services {
 
-namespace {
-
-// Counts characters, not bytes: UTF-8 continuation bytes look like 10xxxxxx.
 std::size_t character_count(std::string_view utf8) {
+    // Every byte of a character after its first looks like 10xxxxxx.
     return static_cast<std::size_t>(
         std::ranges::count_if(utf8, [](char c) { return (c & 0xC0) != 0x80; }));
 }
-
-}  // namespace
 
 std::string clean_text(std::string_view field, std::string_view text, std::size_t max_length) {
     constexpr std::string_view kWhitespace = " \t\r\n";

@@ -24,7 +24,8 @@ int main() {
 
         httplib::Server server;
         http::register_routes(server, {.database_path = database_path,
-                                       .frontend_path = env_or("FRONTEND_PATH", "frontend")});
+                                       .frontend_path = env_or("FRONTEND_PATH", "frontend"),
+                                       .secure_cookies = env_or("SECURE_COOKIES", "0") == "1"});
 
         std::cout << "Listening on http://" << host << ":" << port << std::endl;
         if (!server.listen(host, port)) {
