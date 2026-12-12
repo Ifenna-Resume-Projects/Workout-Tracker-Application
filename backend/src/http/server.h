@@ -2,9 +2,15 @@
 
 #include <httplib.h>
 
+#include <string>
+
 namespace http {
 
+struct Config {
+    std::string database_path;  // the schema must already be applied
+};
+
 // Adds every route to the server. The caller decides where it listens.
-void register_routes(httplib::Server& server);
+void register_routes(httplib::Server& server, const Config& config);
 
 }  // namespace http
