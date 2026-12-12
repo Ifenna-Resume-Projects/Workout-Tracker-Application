@@ -23,7 +23,7 @@ int main() {
         db::Database(database_path).apply_schema();
 
         httplib::Server server;
-        http::register_routes(server);
+        http::register_routes(server, {.database_path = database_path});
 
         std::cout << "Listening on http://" << host << ":" << port << std::endl;
         if (!server.listen(host, port)) {
