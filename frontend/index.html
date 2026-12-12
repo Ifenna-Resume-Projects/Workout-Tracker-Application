@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Workout tracker</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/dist/main.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <h1>Workout tracker</h1>
+    </header>
+
+    <p id="error" class="error" role="alert" hidden></p>
+
+    <main id="app">
+      <section aria-labelledby="log-heading">
+        <h2 id="log-heading">Log a workout</h2>
+
+        <form id="workout-form" class="form-row">
+          <label>Date <input name="performed_on" type="date" required></label>
+          <label class="grow">Notes <input name="notes" maxlength="1000" placeholder="Optional"></label>
+          <button>Start workout</button>
+        </form>
+
+        <div id="current-workout" hidden>
+          <p id="current-title" class="current-title"></p>
+          <ul id="current-sets" class="set-list"></ul>
+          <p id="need-exercise">Add an exercise below to start logging sets.</p>
+          <form id="set-form" class="form-row">
+            <label class="grow">Exercise <select name="exercise_id" required></select></label>
+            <label>Weight (kg) <input name="weight_kg" type="number" min="0" max="1000" step="any" inputmode="decimal" required></label>
+            <label>Reps <input name="reps" type="number" min="1" max="1000" inputmode="numeric" required></label>
+            <button>Add set</button>
+          </form>
+          <button id="finish" type="button" class="quiet">Finish workout</button>
+        </div>
+      </section>
+
+      <section aria-labelledby="exercises-heading">
+        <h2 id="exercises-heading">Exercises</h2>
+        <ul id="exercise-list" class="exercise-list"></ul>
+        <form id="exercise-form" class="form-row">
+          <label class="grow">New exercise <input name="name" maxlength="100" placeholder="Back squat" required></label>
+          <button>Add exercise</button>
+        </form>
+      </section>
+
+      <section aria-labelledby="history-heading">
+        <h2 id="history-heading">History</h2>
+        <div id="history"></div>
+      </section>
+    </main>
+  </body>
+</html>

@@ -82,10 +82,31 @@ std::int64_t path_id(const Request& req) {
     return id;
 }
 
+// Serves only the files the page needs, so sources and node_modules stay private.
+void register_frontend(httplib::Server& server, const std::string& path) {
+    server.Get("/", [=](const Request&, Response& res) {
+        res.set_file_content(path + "/index.html", "text/html; charset=utf-8");
+    });
+    server.Get("/style.css", [=](const Request&, Response& res) {
+        res.set_file_content(path + "/style.css", "text/css; charset=utf-8");
+    });
+    if (!server.set_mount_point("/dist", path + "/dist")) {
+        std::cerr << "No compiled frontend in " << path
+                  << "/dist. Run `npm run build` in frontend/." << std::endl;
+    }
+}
+
 }  // namespace
 
 void register_routes(httplib::Server& server, const Config& config) {
     server.set_payload_max_length(64 * 1024);
+    server.set_default_headers({
+        {"Cache-Control", "no-cache"},
+        {"Content-Security-Policy",
+         "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"},
+        {"Referrer-Policy", "no-referrer"},
+        {"X-Content-Type-Options", "nosniff"},
+    });
     server.set_exception_handler(handle_exception);
     server.set_error_handler([](const Request&, Response& res) {
         // Covers errors httplib raises itself, such as an unknown path.
@@ -94,6 +115,8 @@ void register_routes(httplib::Server& server, const Config& config) {
 
     server.Get("/health",
                [](const Request&, Response& res) { send_json(res, 200, {{"status", "ok"}}); });
+
+    if (!config.frontend_path.empty()) register_frontend(server, config.frontend_path);
 
     const std::string database_path = config.database_path;
 

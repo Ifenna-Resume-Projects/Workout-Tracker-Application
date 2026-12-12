@@ -8,6 +8,7 @@ namespace http {
 
 struct Config {
     std::string database_path;  // the schema must already be applied
+    std::string frontend_path;  // the folder holding index.html; empty to serve only the API
 };
 
 // Adds every route to the server. The caller decides where it listens.
