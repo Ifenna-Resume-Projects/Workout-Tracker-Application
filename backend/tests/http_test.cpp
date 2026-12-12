@@ -146,6 +146,10 @@ TEST_F(HttpTest, LogsAWorkout) {
     workout["sets"].push_back(json::parse(added->body));
     EXPECT_EQ(workout["sets"][0]["weight_kg"], 82.5);
     EXPECT_EQ(json::parse(client().Get("/workouts")->body), json::array({workout}));
+
+    const auto progress = client().Get("/exercises/" + exercise["id"].dump() + "/progress");
+    EXPECT_EQ(json::parse(progress->body),
+              json::parse(R"([{"date": "2025-01-31", "max_weight_kg": 82.5, "max_reps": 5}])"));
 }
 
 TEST_F(HttpTest, SetFieldsMustHaveTheRightType) {
@@ -177,6 +181,7 @@ TEST_F(HttpTest, OnlyJsonContentIsAccepted) {
 
 TEST_F(HttpTest, DataRoutesNeedALogin) {
     EXPECT_EQ(client().Get("/exercises")->status, 401);
+    EXPECT_EQ(client().Get("/exercises/1/progress")->status, 401);
     EXPECT_EQ(client().Get("/workouts")->status, 401);
     EXPECT_EQ(post("/exercises", "{}")->status, 401);
     EXPECT_EQ(post("/workouts", "{}")->status, 401);

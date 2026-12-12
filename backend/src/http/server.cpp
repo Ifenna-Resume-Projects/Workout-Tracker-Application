@@ -89,6 +89,11 @@ json to_json(const db::Set& set) {
             {"weight_kg", set.weight_kg}};
 }
 
+json to_json(const db::ProgressPoint& point) {
+    return {
+        {"date", point.date}, {"max_weight_kg", point.max_weight_kg}, {"max_reps", point.max_reps}};
+}
+
 json to_json(const db::Workout& workout);
 
 template <typename T>
@@ -194,6 +199,11 @@ void register_routes(httplib::Server& server, const Config& config) {
                         services::create_exercise(db, user_id, string_field(body, "name"));
                     send_json(res, 201, to_json(exercise));
                 }));
+
+    server.Get(
+        "/exercises/:id/progress", user_route([](auto& db, auto user_id, auto& req, auto& res) {
+            send_json(res, 200, to_json(services::exercise_progress(db, user_id, path_id(req))));
+        }));
 
     server.Get("/workouts", user_route([](auto& db, auto user_id, auto&, auto& res) {
                    send_json(res, 200, to_json(services::list_workouts(db, user_id)));
