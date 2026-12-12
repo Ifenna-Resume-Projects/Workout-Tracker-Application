@@ -2,6 +2,7 @@
 #include <stdlib.h>
 
 #include <filesystem>
+#include <fstream>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <thread>
@@ -23,7 +24,13 @@ class HttpTest : public ::testing::Test {
         const std::string database_path = directory_ / "test.db";
         db::Database(database_path).apply_schema();
 
-        http::register_routes(server_, {.database_path = database_path});
+        const std::string frontend = directory_ / "frontend";
+        std::filesystem::create_directories(frontend + "/dist");
+        std::ofstream(frontend + "/index.html") << "<h1>Hi</h1>";
+        std::ofstream(frontend + "/tsconfig.json") << "{}";
+        std::ofstream(frontend + "/dist/main.js") << "run();";
+
+        http::register_routes(server_, {.database_path = database_path, .frontend_path = frontend});
         port_ = server_.bind_to_any_port("127.0.0.1");
         ASSERT_GT(port_, 0);
         thread_ = std::thread([this] { server_.listen_after_bind(); });
@@ -61,6 +68,19 @@ TEST_F(HttpTest, UnknownPathIsAJsonError) {
     ASSERT_TRUE(res);
     EXPECT_EQ(res->status, 404);
     EXPECT_TRUE(json::parse(res->body).contains("error"));
+}
+
+TEST_F(HttpTest, ServesOnlyThePublicFrontendFiles) {
+    const auto page = client().Get("/");
+    ASSERT_TRUE(page);
+    EXPECT_EQ(page->status, 200);
+    EXPECT_EQ(page->body, "<h1>Hi</h1>");
+    EXPECT_TRUE(page->has_header("Content-Security-Policy"));
+    EXPECT_EQ(client().Get("/dist/main.js")->status, 200);
+
+    EXPECT_EQ(client().Get("/tsconfig.json")->status, 404);
+    EXPECT_EQ(client().Get("/dist/../tsconfig.json")->status, 404);
+    EXPECT_EQ(client().Get("/dist/%2e%2e/tsconfig.json")->status, 404);
 }
 
 TEST_F(HttpTest, CreatesAndListsExercises) {
