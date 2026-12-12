@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install libraries
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev libsodium-dev
+      - name: Check formatting
+        run: find backend/src backend/tests -name '*.cpp' -o -name '*.h' | xargs clang-format-18 --dry-run --Werror
+      - name: Build
+        run: |
+          cmake -S backend -B build -DCMAKE_BUILD_TYPE=Debug -DSANITIZE=ON
+          cmake --build build -j"$(nproc)"
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
