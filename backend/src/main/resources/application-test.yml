@@ -1,5 +1,0 @@
-# Loaded by tests annotated with @ActiveProfiles("test")
-# The datasourse is NOT set here: Testcontainers injects it via @ServiceConnection
-app:
-  jwt:
-    secret: test-dev-secret-for-automated-tests-only-32-chars-min
