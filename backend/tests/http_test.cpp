@@ -92,6 +92,41 @@ TEST_F(HttpTest, BadBodiesAreRejected) {
     }
 }
 
+TEST_F(HttpTest, LogsAWorkout) {
+    const json exercise = json::parse(post("/exercises", R"({"name": "Squat"})")->body);
+    const auto created = post("/workouts", R"({"performed_on": "2025-01-31"})");
+    ASSERT_EQ(created->status, 201);
+    json workout = json::parse(created->body);
+    EXPECT_EQ(workout["sets"], json::array());
+
+    const std::string path = "/workouts/" + workout["id"].dump() + "/sets";
+    const json body = {{"exercise_id", exercise["id"]}, {"reps", 5}, {"weight_kg", 82.5}};
+    const auto added = post(path, body.dump());
+    ASSERT_EQ(added->status, 201);
+
+    workout["sets"].push_back(json::parse(added->body));
+    EXPECT_EQ(workout["sets"][0]["weight_kg"], 82.5);
+    EXPECT_EQ(json::parse(client().Get("/workouts")->body), json::array({workout}));
+}
+
+TEST_F(HttpTest, SetFieldsMustHaveTheRightType) {
+    post("/exercises", R"({"name": "Squat"})");
+    post("/workouts", R"({"performed_on": "2025-01-31"})");
+    for (const char* body :
+         {R"({"exercise_id": 1, "reps": 5})", R"({"exercise_id": 1, "reps": 5.5, "weight_kg": 10})",
+          R"({"exercise_id": 1, "reps": "5", "weight_kg": 10})",
+          R"({"exercise_id": 1, "reps": 5, "weight_kg": null})"}) {
+        EXPECT_EQ(post("/workouts/1/sets", body)->status, 400) << body;
+    }
+}
+
+TEST_F(HttpTest, BadWorkoutIdsAreNotFound) {
+    const char* body = R"({"exercise_id": 1, "reps": 5, "weight_kg": 10})";
+    for (const char* id : {"7", "-1", "abc", "1x", "99999999999999999999"}) {
+        EXPECT_EQ(post(std::string("/workouts/") + id + "/sets", body)->status, 404) << id;
+    }
+}
+
 TEST_F(HttpTest, OnlyJsonContentIsAccepted) {
     const auto res = client().Post("/exercises", R"({"name": "Squat"})", "text/plain");
     ASSERT_TRUE(res);

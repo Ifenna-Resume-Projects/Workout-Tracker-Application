@@ -17,4 +17,9 @@ std::vector<Exercise> list_exercises(Database& db, std::int64_t user_id) {
     return exercises;
 }
 
+bool exercise_exists(Database& db, std::int64_t user_id, std::int64_t exercise_id) {
+    return db.prepare("SELECT 1 FROM exercises WHERE id = ? AND user_id = ?", exercise_id, user_id)
+        .step();
+}
+
 }  // namespace db

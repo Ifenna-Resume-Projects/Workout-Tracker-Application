@@ -31,6 +31,7 @@ class Statement {
     std::int64_t integer(int column) const;
     double real(int column) const;
     std::string text(int column) const;
+    bool is_null(int column) const;
 
   private:
     friend class Database;

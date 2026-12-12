@@ -1,11 +1,13 @@
 #include "http/server.h"
 
+#include <charconv>
 #include <exception>
 #include <iostream>
 
 #include "http/json.h"
 #include "services/errors.h"
 #include "services/exercises.h"
+#include "services/workouts.h"
 
 namespace http {
 
@@ -46,11 +48,38 @@ json to_json(const db::Exercise& exercise) {
     return {{"id", exercise.id}, {"name", exercise.name}};
 }
 
+json to_json(const db::Set& set) {
+    return {{"id", set.id},
+            {"exercise_id", set.exercise_id},
+            {"reps", set.reps},
+            {"weight_kg", set.weight_kg}};
+}
+
+json to_json(const db::Workout& workout);
+
 template <typename T>
 json to_json(const std::vector<T>& items) {
     json array = json::array();
     for (const auto& item : items) array.push_back(to_json(item));
     return array;
+}
+
+json to_json(const db::Workout& workout) {
+    return {{"id", workout.id},
+            {"performed_on", workout.performed_on},
+            {"notes", workout.notes},
+            {"sets", to_json(workout.sets)}};
+}
+
+// The {id} in a path such as /workouts/{id}/sets.
+std::int64_t path_id(const Request& req) {
+    const std::string& text = req.path_params.at("id");
+    std::int64_t id = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), id);
+    if (error != std::errc() || end != text.data() + text.size()) {
+        throw services::NotFoundError("not found");
+    }
+    return id;
 }
 
 }  // namespace
@@ -79,6 +108,29 @@ void register_routes(httplib::Server& server, const Config& config) {
         const auto exercise =
             services::create_exercise(db, current_user_id(db), string_field(body, "name"));
         send_json(res, 201, to_json(exercise));
+    });
+
+    server.Get("/workouts", [=](const Request&, Response& res) {
+        db::Database db(database_path);
+        send_json(res, 200, to_json(services::list_workouts(db, current_user_id(db))));
+    });
+
+    server.Post("/workouts", [=](const Request& req, Response& res) {
+        db::Database db(database_path);
+        const json body = read_json(req);
+        const std::string notes = body.contains("notes") ? string_field(body, "notes") : "";
+        const auto workout = services::create_workout(db, current_user_id(db),
+                                                      string_field(body, "performed_on"), notes);
+        send_json(res, 201, to_json(workout));
+    });
+
+    server.Post("/workouts/:id/sets", [=](const Request& req, Response& res) {
+        db::Database db(database_path);
+        const json body = read_json(req);
+        const auto set = services::add_set(
+            db, current_user_id(db), path_id(req), integer_field(body, "exercise_id"),
+            integer_field(body, "reps"), number_field(body, "weight_kg"));
+        send_json(res, 201, to_json(set));
     });
 }
 

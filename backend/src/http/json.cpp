@@ -25,6 +25,22 @@ std::string string_field(const nlohmann::json& body, const char* name) {
     return field->get<std::string>();
 }
 
+std::int64_t integer_field(const nlohmann::json& body, const char* name) {
+    const auto field = body.find(name);
+    if (field == body.end() || !field->is_number_integer()) {
+        throw ValidationError(std::string(name) + " must be a whole number");
+    }
+    return field->get<std::int64_t>();
+}
+
+double number_field(const nlohmann::json& body, const char* name) {
+    const auto field = body.find(name);
+    if (field == body.end() || !field->is_number()) {
+        throw ValidationError(std::string(name) + " must be a number");
+    }
+    return field->get<double>();
+}
+
 void send_json(httplib::Response& res, int status, const nlohmann::json& body) {
     res.status = status;
     res.set_content(body.dump(), "application/json");

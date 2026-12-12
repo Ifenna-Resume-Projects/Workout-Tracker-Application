@@ -62,6 +62,10 @@ std::string Statement::text(int column) const {
     return {data, static_cast<std::size_t>(sqlite3_column_bytes(stmt_.get(), column))};
 }
 
+bool Statement::is_null(int column) const {
+    return sqlite3_column_type(stmt_.get(), column) == SQLITE_NULL;
+}
+
 Database::Database(const std::string& path) {
     sqlite3* db = nullptr;
     const int result = sqlite3_open(path.c_str(), &db);
