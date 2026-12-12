@@ -31,16 +31,25 @@ export async function attempt(action: () => Promise<void>): Promise<void> {
   }
 }
 
-// Handles a form with `action`. The button is disabled meanwhile, so a double click
-// can't submit twice.
-export function onSubmit(form: HTMLFormElement, action: (data: FormData) => Promise<void>): void {
-  const button = form.querySelector("button");
+// Handles a form with `action`, which also gets the value of the button used. Buttons are
+// disabled meanwhile, so a double click can't submit twice.
+export function onSubmit(
+  form: HTMLFormElement,
+  action: (data: FormData, button: string) => Promise<void>,
+): void {
+  const buttons = form.querySelectorAll("button");
+  let busy = false;
+  const setBusy = (value: boolean) => {
+    busy = value;
+    for (const button of buttons) button.disabled = value;
+  };
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (button?.disabled) return;
+    if (busy) return;
     const data = new FormData(form);
-    if (button) button.disabled = true;
-    await attempt(() => action(data));
-    if (button) button.disabled = false;
+    const button = (event.submitter as HTMLButtonElement | null)?.value ?? "";
+    setBusy(true);
+    await attempt(() => action(data, button));
+    setBusy(false);
   });
 }

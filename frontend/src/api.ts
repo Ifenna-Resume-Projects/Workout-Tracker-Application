@@ -49,11 +49,21 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     throw new ApiError(response.status, `Unexpected reply from the server (${response.status}).`);
   }
   if (!response.ok) {
+    if (response.status === 401) window.dispatchEvent(new Event("logged-out"));
     const message = (data as { error?: string } | undefined)?.error;
     throw new ApiError(response.status, message ?? `Request failed (${response.status}).`);
   }
   return data as T;
 }
+
+export const signUp = (username: string, password: string) =>
+  request<unknown>("POST", "/users", { username, password });
+
+// The session lives in a cookie that the browser sends for us.
+export const logIn = (username: string, password: string) =>
+  request<unknown>("POST", "/sessions", { username, password });
+
+export const logOut = () => request<void>("DELETE", "/sessions");
 
 export const listExercises = () => request<Exercise[]>("GET", "/exercises");
 

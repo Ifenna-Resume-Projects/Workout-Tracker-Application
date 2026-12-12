@@ -43,13 +43,28 @@ class HttpTest : public ::testing::Test {
         std::filesystem::remove_all(directory_);
     }
 
-    httplib::Client client() const { return httplib::Client("127.0.0.1", port_); }
+    // Sends the session cookie once log_in() has been called.
+    httplib::Client client() const {
+        httplib::Client client("127.0.0.1", port_);
+        if (!cookie_.empty()) client.set_default_headers({{"Cookie", cookie_}});
+        return client;
+    }
+
+    void log_in(const std::string& username) {
+        const std::string body = json{{"username", username}, {"password", "password123"}}.dump();
+        ASSERT_EQ(post("/users", body)->status, 201);
+        const auto res = post("/sessions", body);
+        ASSERT_EQ(res->status, 201);
+        const std::string cookie = res->get_header_value("Set-Cookie");
+        cookie_ = "theme=dark; " + cookie.substr(0, cookie.find(';'));
+    }
 
     httplib::Result post(const std::string& path, const std::string& body) const {
         return client().Post(path, body, "application/json");
     }
 
   private:
+    std::string cookie_;
     std::filesystem::path directory_;
     httplib::Server server_;
     std::thread thread_;
@@ -84,6 +99,7 @@ TEST_F(HttpTest, ServesOnlyThePublicFrontendFiles) {
 }
 
 TEST_F(HttpTest, CreatesAndListsExercises) {
+    log_in("sam");
     const auto created = post("/exercises", R"({"name": "Squat"})");
     ASSERT_TRUE(created);
     EXPECT_EQ(created->status, 201);
@@ -97,6 +113,7 @@ TEST_F(HttpTest, CreatesAndListsExercises) {
 }
 
 TEST_F(HttpTest, DuplicateExerciseIsAConflict) {
+    log_in("sam");
     post("/exercises", R"({"name": "Squat"})");
     const auto res = post("/exercises", R"({"name": "squat"})");
     ASSERT_TRUE(res);
@@ -104,6 +121,7 @@ TEST_F(HttpTest, DuplicateExerciseIsAConflict) {
 }
 
 TEST_F(HttpTest, BadBodiesAreRejected) {
+    log_in("sam");
     for (const char* body :
          {"", "{", "[]", "{}", R"({"name": 5})", R"({"name": " "})", "{\"name\": \"\xFF\"}"}) {
         const auto res = post("/exercises", body);
@@ -113,6 +131,7 @@ TEST_F(HttpTest, BadBodiesAreRejected) {
 }
 
 TEST_F(HttpTest, LogsAWorkout) {
+    log_in("sam");
     const json exercise = json::parse(post("/exercises", R"({"name": "Squat"})")->body);
     const auto created = post("/workouts", R"({"performed_on": "2025-01-31"})");
     ASSERT_EQ(created->status, 201);
@@ -130,6 +149,7 @@ TEST_F(HttpTest, LogsAWorkout) {
 }
 
 TEST_F(HttpTest, SetFieldsMustHaveTheRightType) {
+    log_in("sam");
     post("/exercises", R"({"name": "Squat"})");
     post("/workouts", R"({"performed_on": "2025-01-31"})");
     for (const char* body :
@@ -141,6 +161,7 @@ TEST_F(HttpTest, SetFieldsMustHaveTheRightType) {
 }
 
 TEST_F(HttpTest, BadWorkoutIdsAreNotFound) {
+    log_in("sam");
     const char* body = R"({"exercise_id": 1, "reps": 5, "weight_kg": 10})";
     for (const char* id : {"7", "-1", "abc", "1x", "99999999999999999999"}) {
         EXPECT_EQ(post(std::string("/workouts/") + id + "/sets", body)->status, 404) << id;
@@ -148,9 +169,44 @@ TEST_F(HttpTest, BadWorkoutIdsAreNotFound) {
 }
 
 TEST_F(HttpTest, OnlyJsonContentIsAccepted) {
+    log_in("sam");
     const auto res = client().Post("/exercises", R"({"name": "Squat"})", "text/plain");
     ASSERT_TRUE(res);
     EXPECT_EQ(res->status, 400);
+}
+
+TEST_F(HttpTest, DataRoutesNeedALogin) {
+    EXPECT_EQ(client().Get("/exercises")->status, 401);
+    EXPECT_EQ(client().Get("/workouts")->status, 401);
+    EXPECT_EQ(post("/exercises", "{}")->status, 401);
+    EXPECT_EQ(post("/workouts", "{}")->status, 401);
+    EXPECT_EQ(post("/workouts/1/sets", "{}")->status, 401);
+}
+
+TEST_F(HttpTest, SessionCookieIsProtected) {
+    const char* body = R"({"username": "sam", "password": "password123"})";
+    const auto created = post("/users", body);
+    EXPECT_FALSE(json::parse(created->body).contains("password_hash"));
+
+    const auto res = post("/sessions", body);
+    const std::string cookie = res->get_header_value("Set-Cookie");
+    EXPECT_NE(cookie.find("HttpOnly"), std::string::npos);
+    EXPECT_NE(cookie.find("SameSite=Strict"), std::string::npos);
+    EXPECT_EQ(post("/sessions", R"({"username": "sam", "password": "nope"})")->status, 401);
+}
+
+TEST_F(HttpTest, LoggingOutEndsTheSession) {
+    log_in("sam");
+    EXPECT_EQ(client().Get("/exercises")->status, 200);
+    EXPECT_EQ(client().Delete("/sessions")->status, 204);
+    EXPECT_EQ(client().Get("/exercises")->status, 401);  // even if the cookie is replayed
+}
+
+TEST_F(HttpTest, UsersSeeOnlyTheirOwnData) {
+    log_in("sam");
+    post("/exercises", R"({"name": "Squat"})");
+    log_in("alex");
+    EXPECT_EQ(json::parse(client().Get("/exercises")->body), json::array());
 }
 
 TEST_F(HttpTest, LargeBodiesAreRejected) {

@@ -11,11 +11,27 @@
   <body>
     <header class="site-header">
       <h1>Workout tracker</h1>
+      <button id="log-out" type="button" class="quiet" hidden>Log out</button>
     </header>
 
     <p id="error" class="error" role="alert" hidden></p>
 
-    <main id="app">
+    <main id="login" hidden>
+      <section aria-labelledby="login-heading">
+        <h2 id="login-heading">Log in or create an account</h2>
+        <form id="login-form" class="form-column">
+          <label>Username <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required></label>
+          <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+          <p class="hint">New passwords need at least 8 characters. There is no password reset, so keep it somewhere safe.</p>
+          <div class="form-row">
+            <button value="log-in">Log in</button>
+            <button value="sign-up" class="quiet">Create account</button>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <main id="app" hidden>
       <section aria-labelledby="log-heading">
         <h2 id="log-heading">Log a workout</h2>
 

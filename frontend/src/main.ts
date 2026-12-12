@@ -9,6 +9,7 @@ const state = {
   currentWorkoutId: null as number | null,
 };
 
+const loginForm = byId<HTMLFormElement>("login-form");
 const workoutForm = byId<HTMLFormElement>("workout-form");
 const setForm = byId<HTMLFormElement>("set-form");
 const exerciseForm = byId<HTMLFormElement>("exercise-form");
@@ -81,6 +82,41 @@ async function loadExercises(): Promise<void> {
   state.exercises = await api.listExercises();
 }
 
+function showLogin(): void {
+  // Leave nothing behind for the next person to use this browser.
+  Object.assign(state, { exercises: [], workouts: [], currentWorkoutId: null });
+  for (const form of document.forms) form.reset();
+  setDefaultDate();
+  render();
+  byId("app").hidden = true;
+  byId("log-out").hidden = true;
+  byId("login").hidden = false;
+}
+
+async function showApp(): Promise<void> {
+  await Promise.all([loadExercises(), loadWorkouts()]);
+  render();
+  byId("login").hidden = true;
+  byId("app").hidden = false;
+  byId("log-out").hidden = false;
+}
+
+onSubmit(loginForm, async (data, button) => {
+  const username = String(data.get("username")).trim();
+  const password = String(data.get("password"));
+  if (button === "sign-up") await api.signUp(username, password);
+  await api.logIn(username, password);
+  loginForm.reset();
+  await showApp();
+});
+
+byId("log-out").addEventListener("click", () =>
+  attempt(async () => {
+    await api.logOut();
+    showLogin();
+  }),
+);
+
 onSubmit(workoutForm, async (data) => {
   const workout = await api.createWorkout(String(data.get("performed_on")), String(data.get("notes")));
   state.currentWorkoutId = workout.id;
@@ -119,8 +155,18 @@ function setDefaultDate(): void {
   (workoutForm.elements.namedItem("performed_on") as HTMLInputElement).value = today();
 }
 
+// The session can end while the page is open, for example when it expires.
+window.addEventListener("logged-out", () => {
+  if (!byId("app").hidden) showLogin();
+});
+
 setDefaultDate();
 void attempt(async () => {
-  await Promise.all([loadExercises(), loadWorkouts()]);
-  render();
+  try {
+    await showApp();
+  } catch (error) {
+    showLogin();
+    const loggedOut = error instanceof api.ApiError && error.status === 401;
+    if (!loggedOut) throw error;
+  }
 });
