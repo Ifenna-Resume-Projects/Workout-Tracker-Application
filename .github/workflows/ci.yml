@@ -37,3 +37,17 @@ jobs:
           cmake --build build -j"$(nproc)"
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+  docker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t workout-tracker .
+      - name: Check that the container serves the app
+        run: |
+          docker run -d --name app -p 8080:8080 workout-tracker
+          curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors localhost:8080/health
+          curl --fail --silent --show-error --output /dev/null localhost:8080/
+          curl --fail --silent --show-error --output /dev/null localhost:8080/dist/main.js
+          docker stop app
+          test "$(docker inspect --format '{{.State.ExitCode}}' app)" = 0
