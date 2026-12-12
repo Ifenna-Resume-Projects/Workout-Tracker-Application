@@ -38,13 +38,23 @@ FetchContent_Declare(json
     DOWNLOAD_EXTRACT_TIMESTAMP ON SYSTEM)
 FetchContent_MakeAvailable(httplib json)
 
+find_package(SQLite3 3.37 REQUIRED)  # 3.37 added STRICT tables
+
+# --- Schema, compiled into the binary -----------------------------------------
+set(SCHEMA_FILE ${CMAKE_CURRENT_SOURCE_DIR}/../db/schema.sql)
+file(READ ${SCHEMA_FILE} SCHEMA_SQL)
+configure_file(src/db/schema.h.in generated/schema.h @ONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SCHEMA_FILE})
+
 # --- Application --------------------------------------------------------------
 # Everything except main() is a library, so the tests can link against it.
 add_library(workout_core
+    src/db/database.cpp
     src/http/server.cpp)
-target_include_directories(workout_core PUBLIC src)
+target_include_directories(workout_core PUBLIC src PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_compile_options(workout_core PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
-target_link_libraries(workout_core PUBLIC httplib::httplib nlohmann_json::nlohmann_json)
+target_link_libraries(workout_core PUBLIC
+    httplib::httplib nlohmann_json::nlohmann_json SQLite::SQLite3)
 
 add_executable(workout-tracker src/main.cpp)
 target_link_libraries(workout-tracker PRIVATE workout_core)
@@ -60,6 +70,7 @@ if(BUILD_TESTING)
     include(GoogleTest)
 
     add_executable(tests
+        tests/database_test.cpp
         tests/http_test.cpp)
     target_link_libraries(tests PRIVATE workout_core GTest::gtest_main)
     gtest_discover_tests(tests)

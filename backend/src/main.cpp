@@ -2,6 +2,7 @@
 #include <iostream>
 #include <string>
 
+#include "db/database.h"
 #include "http/server.h"
 
 namespace {
@@ -17,6 +18,9 @@ int main() {
     try {
         const std::string host = env_or("HOST", "127.0.0.1");
         const int port = std::stoi(env_or("PORT", "8080"));
+        const std::string database_path = env_or("DATABASE_PATH", "workout-tracker.db");
+
+        db::Database(database_path).apply_schema();
 
         httplib::Server server;
         http::register_routes(server);
