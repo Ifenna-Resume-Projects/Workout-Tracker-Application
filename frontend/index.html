@@ -64,6 +64,25 @@
         </form>
       </section>
 
+      <section aria-labelledby="progress-heading">
+        <h2 id="progress-heading">Progress</h2>
+        <form id="progress-form" class="form-row" hidden>
+          <label class="grow">Exercise <select id="progress-exercise"></select></label>
+        </form>
+        <p id="progress-empty" class="empty">No sets to chart yet. Log one to see your progress.</p>
+        <figure id="progress-figure" hidden>
+          <figcaption id="progress-title"></figcaption>
+          <canvas id="progress-chart" role="img" tabindex="0"></canvas>
+          <details>
+            <summary>Show as table</summary>
+            <table>
+              <thead><tr><th>Date</th><th>Best set</th></tr></thead>
+              <tbody id="progress-rows"></tbody>
+            </table>
+          </details>
+        </figure>
+      </section>
+
       <section aria-labelledby="history-heading">
         <h2 id="history-heading">History</h2>
         <div id="history"></div>

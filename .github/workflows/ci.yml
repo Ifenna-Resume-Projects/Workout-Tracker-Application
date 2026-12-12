@@ -21,6 +21,7 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm run build
+      - run: npm test
 
   backend:
     runs-on: ubuntu-24.04

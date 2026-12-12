@@ -1,6 +1,7 @@
 import * as api from "./api.js";
 import { attempt, byId, create, onSubmit } from "./dom.js";
 import { formatDate, summarizeSets, today } from "./format.js";
+import { refreshProgress } from "./progress.js";
 
 // What the page shows. Change it, then call render().
 const state = {
@@ -88,6 +89,7 @@ function showLogin(): void {
   for (const form of document.forms) form.reset();
   setDefaultDate();
   render();
+  void refreshProgress([]);
   byId("app").hidden = true;
   byId("log-out").hidden = true;
   byId("login").hidden = false;
@@ -96,6 +98,7 @@ function showLogin(): void {
 async function showApp(): Promise<void> {
   await Promise.all([loadExercises(), loadWorkouts()]);
   render();
+  await refreshProgress(state.exercises);
   byId("login").hidden = true;
   byId("app").hidden = false;
   byId("log-out").hidden = false;
@@ -136,6 +139,7 @@ onSubmit(setForm, async (data) => {
   // The form keeps its values, since the next set is often the same.
   await loadWorkouts();
   render();
+  await refreshProgress(state.exercises);
 });
 
 onSubmit(exerciseForm, async (data) => {
@@ -144,6 +148,7 @@ onSubmit(exerciseForm, async (data) => {
   await loadExercises();
   render();
   exerciseSelect.value = String(exercise.id);
+  await refreshProgress(state.exercises);
 });
 
 byId("finish").addEventListener("click", () => {

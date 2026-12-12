@@ -53,6 +53,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SCHEMA_FILE})
 add_library(workout_core
     src/db/database.cpp
     src/db/exercises.cpp
+    src/db/progress.cpp
     src/db/users.cpp
     src/db/workouts.cpp
     src/http/json.cpp
@@ -85,6 +86,7 @@ if(BUILD_TESTING)
         tests/database_test.cpp
         tests/exercises_test.cpp
         tests/http_test.cpp
+        tests/progress_test.cpp
         tests/workouts_test.cpp)
     target_link_libraries(tests PRIVATE workout_core GTest::gtest_main)
     gtest_discover_tests(tests)

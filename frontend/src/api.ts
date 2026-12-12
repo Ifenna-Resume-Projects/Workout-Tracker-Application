@@ -17,6 +17,12 @@ export interface Workout {
   sets: WorkoutSet[];
 }
 
+export interface ProgressPoint {
+  date: string; // YYYY-MM-DD
+  max_weight_kg: number;
+  max_reps: number;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -68,6 +74,9 @@ export const logOut = () => request<void>("DELETE", "/sessions");
 export const listExercises = () => request<Exercise[]>("GET", "/exercises");
 
 export const createExercise = (name: string) => request<Exercise>("POST", "/exercises", { name });
+
+export const getProgress = (exerciseId: number) =>
+  request<ProgressPoint[]>("GET", `/exercises/${exerciseId}/progress`);
 
 export const listWorkouts = () => request<Workout[]>("GET", "/workouts");
 
