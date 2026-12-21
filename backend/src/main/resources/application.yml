@@ -33,6 +33,24 @@ app:
     access-token-lifetime: 15m
     refresh-token-lifetime: 60d
     allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173}
+  # In memory, for the single instance the free tier runs. See RateLimitProperties.
+  rate-limit:
+    client-ip-header: ${CLIENT_IP_HEADER:}
+    trusted-proxy-hops: ${TRUSTED_PROXY_HOPS:1}
+    # A burst of `capacity`, then `capacity` per `period`.
+    sign-in-per-address:
+      capacity: 20
+      period: 10m
+    refresh-per-address:
+      capacity: 120
+      period: 10m
+    failed-log-ins-per-email:
+      capacity: 10
+      period: 30m
+    registrations:
+      capacity: ${REGISTRATIONS_PER_HOUR:50}
+      period: 1h
+    max-tracked-keys: 100000
 
 server:
   port: ${PORT:8080}

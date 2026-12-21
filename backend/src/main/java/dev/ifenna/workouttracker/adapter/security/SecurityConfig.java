@@ -2,6 +2,8 @@ package dev.ifenna.workouttracker.adapter.security;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import dev.ifenna.workouttracker.adapter.web.Problems;
+import dev.ifenna.workouttracker.application.common.RateLimiter;
+import java.time.Clock;
 import java.util.List;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -24,19 +26,26 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.filter.CorsFilter;
 
 /**
  * Stateless bearer-token security. Tokens travel in the Authorization header, never in
  * cookies, so cross-site request forgery doesn't apply and CSRF protection is off.
  */
 @Configuration
-@EnableConfigurationProperties(AuthProperties.class)
+@EnableConfigurationProperties({AuthProperties.class, RateLimitProperties.class})
 class SecurityConfig {
 
     static final String ISSUER = "workout-tracker";
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, Problems problems) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, Problems problems, RateLimitProperties limits, Clock clock)
+            throws Exception {
+        var rateLimit = new AuthRateLimitFilter(
+                new ClientAddress(limits.clientIpHeader(), limits.trustedProxyHops()),
+                new RateLimiter(limits.signInPerAddress(), clock, limits.maxTrackedKeys()),
+                new RateLimiter(limits.refreshPerAddress(), clock, limits.maxTrackedKeys()),
+                problems);
         AuthenticationEntryPoint unauthorized = (request, response, exception) -> problems.write(
                 response, HttpStatus.UNAUTHORIZED, "Unauthorized", "A valid access token is required.");
         http.csrf(AbstractHttpConfigurer::disable)
@@ -48,7 +57,8 @@ class SecurityConfig {
                 .oauth2ResourceServer(server -> server
                         .jwt(Customizer.withDefaults())
                         .authenticationEntryPoint(unauthorized))
-                .exceptionHandling(handling -> handling.authenticationEntryPoint(unauthorized));
+                .exceptionHandling(handling -> handling.authenticationEntryPoint(unauthorized))
+                .addFilterAfter(rateLimit, CorsFilter.class);
         return http.build();
     }
 

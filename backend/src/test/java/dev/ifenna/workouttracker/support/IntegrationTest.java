@@ -12,7 +12,13 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "app.auth.jwt-secret=dGVzdC1vbmx5LXNlY3JldC10ZXN0LW9ubHktc2VjcmV0LTEyMzQ=")
+        properties = {
+            "app.auth.jwt-secret=dGVzdC1vbmx5LXNlY3JldC10ZXN0LW9ubHktc2VjcmV0LTEyMzQ=",
+            // Every test signs up from 127.0.0.1. RateLimitIT tests the real limits.
+            "app.rate-limit.sign-in-per-address.capacity=100000",
+            "app.rate-limit.refresh-per-address.capacity=100000",
+            "app.rate-limit.registrations.capacity=100000"
+        })
 public abstract class IntegrationTest {
 
     @ServiceConnection

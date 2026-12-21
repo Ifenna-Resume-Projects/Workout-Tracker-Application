@@ -3,6 +3,7 @@ package dev.ifenna.workouttracker.application.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.ifenna.workouttracker.application.common.RateLimiter;
 import dev.ifenna.workouttracker.application.common.TransactionRunner;
 import java.nio.ByteBuffer;
 import java.time.Clock;
@@ -29,7 +30,10 @@ class AuthServiceTest {
             (userId, now) -> new AccessTokenIssuer.AccessToken("access-" + userId, now.plusSeconds(900)),
             new DirectTransactions(),
             clock,
-            Duration.ofDays(60));
+            Duration.ofDays(60),
+            new AuthLimits(
+                    new RateLimiter(new RateLimiter.Limit(3, Duration.ofMinutes(30)), clock, 100),
+                    new RateLimiter(new RateLimiter.Limit(4, Duration.ofHours(1)), clock, 1)));
 
     @Test
     void registerThenLogIn() {
@@ -51,6 +55,46 @@ class AuthServiceTest {
         auth.register("sam@example.com", "correct horse", "Sam");
         assertThatThrownBy(() -> auth.logIn("sam@example.com", "wrong horse")).isInstanceOf(InvalidCredentialsException.class);
         assertThatThrownBy(() -> auth.logIn("nobody@example.com", "correct horse")).isInstanceOf(InvalidCredentialsException.class);
+    }
+
+    @Test
+    void failedSignInsLockTheAccountForAWhileWhetherOrNotItExists() {
+        auth.register("sam@example.com", "correct horse", "Sam");
+        for (int i = 0; i < 3; i++) {
+            assertThatThrownBy(() -> auth.logIn("Sam@Example.com ", "wrong horse")).isInstanceOf(InvalidCredentialsException.class);
+            assertThatThrownBy(() -> auth.logIn("nobody@example.com", "wrong horse")).isInstanceOf(InvalidCredentialsException.class);
+        }
+        // Even the right password is refused now, so guessing can't continue.
+        assertThatThrownBy(() -> auth.logIn("sam@example.com", "correct horse"))
+                .isInstanceOf(TooManyAttemptsException.class)
+                .hasMessage("Too many failed sign-ins for this account. Try again in 10 minutes.");
+        assertThatThrownBy(() -> auth.logIn("nobody@example.com", "wrong horse")).isInstanceOf(TooManyAttemptsException.class);
+        // One attempt refills every 10 minutes.
+        clock.advance(Duration.ofMinutes(10));
+        assertThat(auth.logIn("sam@example.com", "correct horse").userId()).isNotNull();
+    }
+
+    @Test
+    void aSuccessfulSignInClearsEarlierFailures() {
+        auth.register("sam@example.com", "correct horse", "Sam");
+        for (int round = 0; round < 3; round++) {
+            assertThatThrownBy(() -> auth.logIn("sam@example.com", "wrong horse")).isInstanceOf(InvalidCredentialsException.class);
+            assertThatThrownBy(() -> auth.logIn("sam@example.com", "wrong horse")).isInstanceOf(InvalidCredentialsException.class);
+            auth.logIn("sam@example.com", "correct horse");
+        }
+    }
+
+    @Test
+    void newAccountsAreCappedAcrossTheService() {
+        for (int i = 0; i < 4; i++) {
+            auth.register("user" + i + "@example.com", "correct horse", "User");
+        }
+        assertThatThrownBy(() -> auth.register("late@example.com", "correct horse", "Late"))
+                .isInstanceOf(TooManyAttemptsException.class)
+                .hasMessage("Too many new accounts right now. Try again in 15 minutes.");
+        // Invalid forms are rejected first and don't count.
+        assertThatThrownBy(() -> auth.register("not-an-email", "correct horse", "X"))
+                .isInstanceOf(dev.ifenna.workouttracker.domain.common.InvalidInputException.class);
     }
 
     @Test

@@ -201,7 +201,27 @@ Access tokens last 15 minutes and refresh tokens 60 days. Send `Authorization: B
   will serialize refreshes across tabs with the Web Locks API.
 - Passwords are hashed with Argon2id. Only SHA-256 hashes of refresh tokens are stored.
 - Errors use RFC 9457 problem details (`application/problem+json`).
-- Not yet: rate limiting on login, email verification, password reset.
+- Not yet: email verification, password reset.
+
+### Limits
+
+Refusals are `429` with `Retry-After` and a problem detail that says when to try again. All
+limits are in memory: right for the single instance on the free tier, but several instances
+would each allow the full amount.
+
+| Layer | Default | Why |
+|---|---|---|
+| Failed sign-ins per account, from anywhere | 10, then 1 per 3 min | Stops password guessing even when the addresses are many or spoofed. Counted for unknown emails too, so it reveals nothing. A success clears it. |
+| New accounts, whole service | 50 an hour (`REGISTRATIONS_PER_HOUR`) | Caps sign-up spam however it arrives |
+| Sign-ins and sign-ups per address | 20, then 2 a minute | First line against floods |
+| Refreshes and sign-outs per address | 120, then 12 a minute | Generous: every device refreshes every 15 minutes, and many share an address |
+| Password hashes at once | 4; a request waits up to 5 s, then `503` | Argon2 uses 16 MiB each, on a 512 MB instance |
+
+The address comes from the socket unless `CLIENT_IP_HEADER` names a proxy header. Then the
+entry used is the one `TRUSTED_PROXY_HOPS` from the right, so values the client wrote into
+the header itself are never used. A wrong setting makes this layer weaker (everyone shares
+one address, or a client picks its own), which is why it isn't the only one. The deployment
+guide says how to check it.
 
 ## Roadmap
 

@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -32,6 +33,7 @@ public final class AuthService {
     private final TransactionRunner transactions;
     private final Clock clock;
     private final Duration refreshTokenLifetime;
+    private final AuthLimits limits;
 
     public AuthService(
             UserStore users,
@@ -40,7 +42,8 @@ public final class AuthService {
             AccessTokenIssuer accessTokens,
             TransactionRunner transactions,
             Clock clock,
-            Duration refreshTokenLifetime) {
+            Duration refreshTokenLifetime,
+            AuthLimits limits) {
         this.users = users;
         this.refreshTokens = refreshTokens;
         this.hasher = hasher;
@@ -48,11 +51,17 @@ public final class AuthService {
         this.transactions = transactions;
         this.clock = clock;
         this.refreshTokenLifetime = refreshTokenLifetime;
+        this.limits = limits;
     }
 
     /** Creates an account and logs it in. */
     public AuthTokens register(String email, String password, String displayName) {
         Registration registration = Registration.of(email, password, displayName);
+        // After validation, so mistakes in the form don't use up the service-wide allowance.
+        limits.registrations().tryAcquire("all").ifPresent(wait -> {
+            throw new TooManyAttemptsException(
+                    "Too many new accounts right now. " + TooManyAttemptsException.tryAgainIn(wait), wait);
+        });
         String hash = hasher.hash(registration.password());  // slow, so outside the transaction
         return transactions.inTransaction(() -> {
             UUID userId = users.insert(registration.email(), hash, registration.displayName())
@@ -65,11 +74,20 @@ public final class AuthService {
         if (email == null || password == null) {
             throw new InvalidCredentialsException();
         }
+        // Keyed by the address as typed, whether or not the account exists, so the limit
+        // reveals nothing about which emails are registered.
+        String key = email.strip().toLowerCase(Locale.ROOT);
+        limits.failedLogInsPerEmail().check(key).ifPresent(wait -> {
+            throw new TooManyAttemptsException(
+                    "Too many failed sign-ins for this account. " + TooManyAttemptsException.tryAgainIn(wait), wait);
+        });
         Optional<UserStore.Credentials> user = users.findCredentials(email.strip());
         boolean matches = hasher.matches(password, user.map(UserStore.Credentials::passwordHash).orElse(null));
         if (user.isEmpty() || !matches) {
+            limits.failedLogInsPerEmail().record(key);
             throw new InvalidCredentialsException();
         }
+        limits.failedLogInsPerEmail().reset(key);
         return transactions.inTransaction(() -> startFamily(user.get().userId()));
     }
 

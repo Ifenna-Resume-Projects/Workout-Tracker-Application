@@ -2,6 +2,8 @@ package dev.ifenna.workouttracker.adapter.web;
 
 import dev.ifenna.workouttracker.application.auth.EmailTakenException;
 import dev.ifenna.workouttracker.application.auth.InvalidCredentialsException;
+import dev.ifenna.workouttracker.application.auth.TooManyAttemptsException;
+import dev.ifenna.workouttracker.application.common.ServiceBusyException;
 import dev.ifenna.workouttracker.application.sync.IdempotentRequests;
 import dev.ifenna.workouttracker.domain.common.InvalidInputException;
 import dev.ifenna.workouttracker.domain.common.ValidationError;
@@ -42,6 +44,16 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Wrong email or password, or the session has ended.");
         problem.setTitle("Invalid credentials");
         return problem;
+    }
+
+    @ExceptionHandler
+    ResponseEntity<ProblemDetail> tooManyAttempts(TooManyAttemptsException e) {
+        return problem(HttpStatus.TOO_MANY_REQUESTS, "Too many attempts", e.getMessage(), (int) e.retryAfter().toSeconds());
+    }
+
+    @ExceptionHandler
+    ResponseEntity<ProblemDetail> busy(ServiceBusyException e) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Busy", e.getMessage(), (int) e.retryAfter().toSeconds());
     }
 
     @ExceptionHandler
