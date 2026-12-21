@@ -66,6 +66,11 @@ export function NumberInput({ value, onValue, format = "number", ...rest }: Prop
         setText(e.target.value);
         onValue(parse(e.target.value, format));
       }}
+      onBlur={(e) => {
+        // Tidy a finished duration ("90" becomes "1:30"); leave invalid text for the user to see.
+        if (format === "duration" && value !== null && !Number.isNaN(value)) setText(show(value, format));
+        rest.onBlur?.(e);
+      }}
     />
   );
 }

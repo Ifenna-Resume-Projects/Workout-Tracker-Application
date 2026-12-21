@@ -1,4 +1,4 @@
-import type { ExercisePayload, ExerciseType, SetValues, WorkoutPayload, WorkoutSet } from "@workout-tracker/sync-core";
+import type { ExercisePayload, ExerciseType, RoutinePayload, SetValues, WorkoutPayload, WorkoutSet } from "@workout-tracker/sync-core";
 
 // Mirrors the server's rules (backend domain/*), so mistakes show up while typing rather than
 // as a rejected sync later. The server still decides.
@@ -90,6 +90,50 @@ export function validateExercise(data: ExercisePayload): Errors {
   checkText(errors, "/name", data.name, 1, 100, "Name");
   return errors;
 }
+
+/** Mirrors RoutineData.validate on the server. Planned values are optional, so only ranges are checked. */
+export function validateRoutine(data: RoutinePayload): Errors {
+  const errors: Errors = {};
+  checkText(errors, "/name", data.name, 1, 100, "Name");
+  if ([...data.notes].length > 5000) errors["/notes"] = "Notes must be at most 5000 characters";
+  if (data.exercises.length > 100) errors["/exercises"] = "At most 100 exercises";
+  data.exercises.forEach((exercise, e) => {
+    const path = `/exercises/${e}`;
+    checkRange(errors, `${path}/rest_seconds`, exercise.rest_seconds, 0, 3600);
+    if (errors[`${path}/rest_seconds`] !== undefined) errors[`${path}/rest_seconds`] = "Rest is 0:00 to 60:00";
+    if (exercise.planned_sets.length > 50) errors[`${path}/planned_sets`] = "At most 50 sets";
+    exercise.planned_sets.forEach((set, s) => validateSetValues(errors, `${path}/planned_sets/${s}`, set, undefined));
+  });
+  return errors;
+}
+
+/** A set with nothing filled in for its exercise type: planned but not done. */
+export function isBlankSet(set: SetValues, type: ExerciseType | undefined): boolean {
+  return SET_FIELDS[type ?? "weight_reps"].every((f) => set[f] === null);
+}
+
+/** The workout as it will be saved: blank sets dropped, then exercises left with none. */
+export function withoutBlankSets(
+  workout: WorkoutPayload,
+  types: (exerciseId: string) => ExerciseType | undefined,
+): { workout: WorkoutPayload; blankSets: number; emptyExercises: number } {
+  let blankSets = 0;
+  const exercises = workout.exercises.map((exercise) => {
+    const sets = exercise.sets.filter((set) => !isBlankSet(set, types(exercise.exercise_id)));
+    blankSets += exercise.sets.length - sets.length;
+    return { ...exercise, sets };
+  });
+  const kept = exercises.filter((e) => e.sets.length > 0);
+  return { workout: { ...workout, exercises: kept }, blankSets, emptyExercises: exercises.length - kept.length };
+}
+
+/** Set types in the order a tap on the set number cycles through them. */
+export const SET_TYPES: { value: SetValues["set_type"]; short: string; label: string }[] = [
+  { value: "normal", short: "", label: "Working set" },
+  { value: "warmup", short: "W", label: "Warm-up" },
+  { value: "dropset", short: "D", label: "Drop set" },
+  { value: "failure", short: "F", label: "To failure" },
+];
 
 const RPE = new Set([6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10]);
 

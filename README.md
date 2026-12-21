@@ -9,7 +9,7 @@ device with no connection needed, and sync to the server when one is available.
 | Database | PostgreSQL 17, Flyway migrations | Neon |
 | Client | React, TypeScript, IndexedDB | Vercel or Cloudflare Pages |
 
-**Status: Phases 1–3 done, plus pull sync.** Next: the React web client.
+**Status: Phases 1–5 done.** Next: deployment.
 
 ## Layout
 
@@ -95,10 +95,19 @@ wraps sync-core for the screens. Each user gets their own IndexedDB database. Se
 `VITE_API_URL` at build time when the API is on another origin, and list the site's origin in
 the backend's `ALLOWED_ORIGINS`.
 
-So far: sign up and sign in; logging a workout live (timer, exercise picker, sets laid out by
-exercise type, last session's numbers alongside, a draft kept in localStorage until you
-finish); editing and deleting past workouts; history; the exercise library (built-in and
-custom); and a sync status pill. Routines and the conflict screen come next.
+Screens:
+
+- **Sign up and sign in.** Signing out, or a session the server ends, closes that user's data.
+- **Logging a workout live:** timer, exercise picker, sets laid out by exercise type, last
+  session's numbers alongside, and a draft kept in localStorage until you finish. Sets left
+  blank count as not done and are left out on Finish, after a confirm.
+- **History,** and editing or deleting past workouts.
+- **Routines:** exercises with planned sets (any value may be left open) and rest times.
+  Starting one opens a workout laid out like it, linked through `routine_id`.
+- **Exercise library:** built-in and custom.
+- **Review:** changes the server didn't accept as they were. Each shows both versions and
+  only the choices that make sense for it (keep mine, use theirs, keep both, rename, use the
+  existing exercise, open to fix). The sync pill reads "N to review" and leads there.
 
 ## Client sync core
 
@@ -203,6 +212,6 @@ Access tokens last 15 minutes and refresh tokens 60 days. Send `Authorization: B
    server.~~ Done.
 4. ~~**Pull sync:** the changes feed and sync-core's pull.~~ Done (moved ahead of the web
    client, which needs it to show data from other devices).
-5. **Web client:** logging, history, routines, conflict resolution screens. Also needs a
-   built-in exercise catalog.
+5. ~~**Web client:** logging, history, routines, conflict resolution screens, and the
+   built-in exercise catalog.~~ Done.
 6. **Deployment:** Render, Neon and Pages.

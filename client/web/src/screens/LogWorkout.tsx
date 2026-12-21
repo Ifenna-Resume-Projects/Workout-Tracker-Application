@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { WorkoutPayload } from "@workout-tracker/sync-core";
-import { formatDuration, validateWorkout, type Errors } from "../domain";
+import { formatDuration, isBlankSet, validateWorkout, withoutBlankSets, type Errors } from "../domain";
 import { clearDraft, loadDraft, saveDraft, type Draft } from "../data/drafts";
 import { useAppData, useLive } from "../data/hooks";
 import { navigate } from "../router";
@@ -38,13 +38,21 @@ export function LogWorkoutScreen() {
   async function finish() {
     if (draft === null) return;
     const done: WorkoutPayload = { ...draft.data, name: draft.data.name.trim(), ended_at: new Date().toISOString() };
-    const emptyExercises = done.exercises.filter((e) => e.sets.length === 0).length;
-    const cleaned = { ...done, exercises: done.exercises.filter((e) => e.sets.length > 0) };
-    const found = validateWorkout(cleaned, (id) => exercises?.get(id)?.data.exercise_type);
+    const typeOf = (id: string) => exercises?.get(id)?.data.exercise_type;
+    // Sets left blank were not done (a routine plans them ahead); they are left out, not errors.
+    const { workout: cleaned, blankSets, emptyExercises } = withoutBlankSets(done, typeOf);
+    // Validate what is on screen, so error paths match the rows the user sees.
+    const found = validateWorkout(done, typeOf);
+    done.exercises.forEach((exercise, e) =>
+      exercise.sets.forEach((set, s) => {
+        if (isBlankSet(set, typeOf(exercise.exercise_id))) for (const key of Object.keys(found)) if (key.startsWith(`/exercises/${e}/sets/${s}/`)) delete found[key];
+      }),
+    );
     if (cleaned.exercises.length === 0) found["/exercises"] = "Log at least one set first";
     setErrors(found);
     if (Object.keys(found).length > 0) return;
-    if (emptyExercises > 0 && !window.confirm(`${emptyExercises} exercise(s) have no sets and will be left out. Finish?`)) return;
+    const skipped = [blankSets > 0 ? `${blankSets} empty set(s)` : "", emptyExercises > 0 ? `${emptyExercises} exercise(s) with no sets` : ""].filter(Boolean);
+    if (skipped.length > 0 && !window.confirm(`${skipped.join(" and ")} will be left out. Finish?`)) return;
     await data.saveWorkout(draft.id, cleaned);
     clearDraft(data.user.userId);
     navigate(`/`, { replace: true });
