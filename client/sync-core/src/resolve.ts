@@ -125,7 +125,7 @@ export function resolve(state: SyncState, env: Env, mutationId: string, choice: 
           serverVersion: existing.version,
         });
       }
-      replaceExercise(state, m.entityId, existing.id);
+      replaceExercise(state, env, m.entityId, existing.id);
       return {};
     }
   }
@@ -192,7 +192,7 @@ function rewriteExercise<T extends RoutinePayload | WorkoutPayload>(payload: T, 
 }
 
 /** Points every queued change and loaded routine or workout at `to` instead of `from`. */
-function replaceExercise(state: SyncState, from: string, to: string): void {
+function replaceExercise(state: SyncState, env: Env, from: string, to: string): void {
   const fromKey = entityKey("exercise", from);
   for (const q of state.queue) {
     if (!q.dependsOn.includes(fromKey) || q.payload === null || q.entity === "exercise") continue;
@@ -201,6 +201,7 @@ function replaceExercise(state: SyncState, from: string, to: string): void {
     // A mutation parked only because it referenced the dropped exercise can go now.
     if (q.state === "conflict" && q.conflict?.reason === "missing_reference") {
       q.state = "queued";
+      q.mutationId = env.newId();
       delete q.conflict;
     }
   }

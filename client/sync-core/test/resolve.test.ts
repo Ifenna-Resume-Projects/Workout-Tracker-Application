@@ -17,7 +17,7 @@ import {
 import { emptyState, EX1, EX2, exercise, sent, testEnv, W1, workout } from "./fixtures.js";
 
 function answer(state: SyncState, results: (id: string) => MutationResult[]): void {
-  applyResponse(state, state.inflight!.key, { results: results(state.inflight!.mutationIds[0]!), server_time: "" });
+  applyResponse(state, testEnv(), state.inflight!.key, { results: results(state.inflight!.mutationIds[0]!), server_time: "" });
 }
 
 function conflictOn(state: SyncState, env: Env, conflict: Conflict): string {
@@ -156,7 +156,7 @@ describe("duplicate_name", () => {
     saveEntity(state, env, "workout", W1, workout(EX1));
     nextBatch(state, env);
     const [ex, wk] = state.inflight!.mutationIds;
-    applyResponse(state, state.inflight!.key, {
+    applyResponse(state, env, state.inflight!.key, {
       server_time: "",
       results: [
         {

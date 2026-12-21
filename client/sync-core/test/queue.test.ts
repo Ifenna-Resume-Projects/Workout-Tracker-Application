@@ -16,7 +16,7 @@ import {
 import { emptyState, EX1, EX2, exercise, sent, testEnv, W1, workout } from "./fixtures.js";
 
 const ok = (state: SyncState, results: MutationResult[]) =>
-  applyResponse(state, state.inflight!.key, { results, server_time: "2026-12-20T10:00:00Z" });
+  applyResponse(state, testEnv(), state.inflight!.key, { results, server_time: "2026-12-20T10:00:00Z" });
 
 const applied = (id: string, version: number): MutationResult => ({ mutation_id: id, status: "APPLIED", entity_version: version });
 
@@ -161,7 +161,9 @@ describe("batches", () => {
       },
       applied(ex2!, 1),
     ]);
-    // The workout waits on the exercise instead of being parked on its own.
+    // The workout waits on the exercise instead of being parked on its own. The server has
+    // recorded an answer for its mutation ID, so the resend needs a new one.
+    expect(state.queue[1]!.mutationId).not.toBe(wk);
     expect(state.queue.map((m) => [m.entity, m.state])).toEqual([
       ["exercise", "conflict"],
       ["workout", "queued"],
@@ -232,7 +234,7 @@ describe("batches", () => {
     expect(state.queue[0]).toMatchObject({ entityId: EX1, state: "rejected", error: { code: "too_large" } });
   });
 
-  it("halves the batch after a 413 and grows it back after successes", () => {
+  it("halves the batch after a 413 and grows it back by one after each success", () => {
     const state = emptyState();
     const env = testEnv();
     for (let i = 0; i < 10; i++) saveEntity(state, env, "exercise", env.newId(), exercise(`E${i}`));
@@ -243,7 +245,7 @@ describe("batches", () => {
     const batch = nextBatch(state, env)!;
     expect(batch.mutationIds).toHaveLength(5);
     ok(state, batch.mutationIds.map((id) => applied(id, 1)));
-    expect(state.meta.batchLimit).toBe(10);
+    expect(state.meta.batchLimit).toBe(6);
   });
 
   it("rejects a single mutation that still gets 413", () => {
@@ -280,7 +282,7 @@ describe("batches", () => {
 
   it("refuses a response for a batch that isn't stored", () => {
     const state = emptyState();
-    expect(() => applyResponse(state, "nope", { results: [], server_time: "" })).toThrow(/No stored batch/);
+    expect(() => applyResponse(state, testEnv(), "nope", { results: [], server_time: "" })).toThrow(/No stored batch/);
   });
 
   it("records the tombstone version after an applied delete", () => {

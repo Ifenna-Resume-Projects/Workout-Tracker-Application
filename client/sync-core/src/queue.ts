@@ -175,8 +175,11 @@ export function nextBatch(state: SyncState, env: Env): InflightBatch | null {
   return state.inflight;
 }
 
-/** Applies a final 200 response to the stored batch. */
-export function applyResponse(state: SyncState, batchKey: string, response: PushResponse): void {
+/**
+ * Applies a final 200 response to the stored batch. The server's ledger keeps every answer,
+ * so a mutation that goes back to the queue after one gets a new `mutation_id`.
+ */
+export function applyResponse(state: SyncState, env: Env, batchKey: string, response: PushResponse): void {
   const batch = state.inflight;
   if (batch === null || batch.key !== batchKey) throw new Error(`No stored batch ${batchKey}`);
   const results = new Map(response.results.map((r) => [r.mutation_id, r]));
@@ -200,6 +203,7 @@ export function applyResponse(state: SyncState, batchKey: string, response: Push
       case "CONFLICT":
         if (result.conflict.reason === "missing_reference" && waitsForLocalCreate(state, m, result.conflict.missing_ids ?? [])) {
           m.state = "queued"; // ordering will hold it back until the create has gone through
+          m.mutationId = env.newId();
         } else {
           m.state = "conflict";
           m.conflict = result.conflict;
@@ -214,7 +218,8 @@ export function applyResponse(state: SyncState, batchKey: string, response: Push
     }
   }
   state.inflight = null;
-  state.meta.batchLimit = Math.min(MAX_BATCH_MUTATIONS, state.meta.batchLimit * 2);
+  // Grow back slowly after a 413, so the limit settles just under what the server accepts.
+  state.meta.batchLimit = Math.min(MAX_BATCH_MUTATIONS, state.meta.batchLimit + 1);
 }
 
 function waitsForLocalCreate(state: SyncState, m: QueuedMutation, missingIds: string[]): boolean {

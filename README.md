@@ -9,8 +9,7 @@ device with no connection needed, and sync to the server when one is available.
 | Database | PostgreSQL 17, Flyway migrations | Neon |
 | Client | React, TypeScript, IndexedDB | Vercel or Cloudflare Pages |
 
-**Status: Phase 3 in progress.** The backend core is done; `client/sync-core` has its queue,
-coalescing, batching and conflict resolution. Next: the IndexedDB store, HTTP transport and sync engine.
+**Status: Phase 3 done** (`client/sync-core`). Next: the React web client.
 
 ## Layout
 
@@ -95,6 +94,26 @@ inside one transaction, so they are tested as plain functions:
 - `applyResponse`, `splitInflight` (after 413) and `recordRetry` handle the answers.
 - `resolve` applies the user's choice for a parked conflict or rejection.
 
+Around that core:
+
+- `IndexedDbStore` runs each `update` as one IndexedDB transaction, so it is atomic and
+  serialized across tabs. `MemoryStore` is the in-memory equivalent for tests.
+- `HttpTransport` sends a batch with its `Idempotency-Key`. It waits up to 90 seconds, since
+  free-tier hosts can take that long to wake, and sorts each answer into ok, retry, split,
+  unauthorized or fatal.
+- `RefreshingTokens` refreshes under a Web Lock shared by all tabs, because a refresh token
+  used twice signs the user out everywhere.
+- `SyncEngine` lets one tab sync at a time. It calls health first after 10 quiet minutes,
+  resends a stored batch byte for byte, refreshes once after a 401 and splits after a 413.
+- `AutoSync` syncs when the app opens, when the device comes back online, when the page
+  becomes visible, 2 seconds after a local change, and at each retry time.
+
+To check against a running backend (it registers a throwaway user, so use a local server):
+
+```bash
+npm run build && npm run smoke --workspace sync-core -- http://localhost:8080
+```
+
 ## Backend
 
 Needs JDK 21 and Docker (the integration tests start Postgres with Testcontainers).
@@ -156,7 +175,7 @@ Access tokens last 15 minutes and refresh tokens 60 days. Send `Authorization: B
 1. ~~**Foundations:** layout, schema, sync contract, design documents.~~ Done.
 2. ~~**Backend core:** Gradle project, domain model, the sync endpoint, auth, Testcontainers
    tests, CI.~~ Done.
-3. **sync-core:** the queue, coalescing, backoff and conflict states, tested against a fake
-   server.
+3. ~~**sync-core:** the queue, coalescing, backoff and conflict states, tested against a fake
+   server.~~ Done.
 4. **Web client:** logging, history, routines, conflict resolution screens.
 5. **Pull sync and deployment:** the changes feed, then Render, Neon and Pages.
