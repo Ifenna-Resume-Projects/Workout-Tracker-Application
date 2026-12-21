@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WorkoutPayload } from "@workout-tracker/sync-core";
-import { blankSet, formatDuration, humanize, validateExercise, validateRoutine, validateWorkout, volumeKg, withoutBlankSets } from "../src/domain";
+import { blankSet, fillForDone, formatDuration, humanize, onlyDoneSets, validateExercise, validateRoutine, validateWorkout, volumeKg } from "../src/domain";
 
 const EX = "e1";
 function workout(sets: Partial<WorkoutPayload["exercises"][number]["sets"][number]>[]): WorkoutPayload {
@@ -53,19 +53,27 @@ describe("validateWorkout", () => {
   });
 });
 
-describe("withoutBlankSets", () => {
-  it("drops sets with nothing filled in, then exercises left with none", () => {
-    const w = workout([{ weight_kg: 100, reps: 5 }, { weight_kg: null, reps: null }]);
+describe("onlyDoneSets", () => {
+  it("keeps the sets ticked done, then drops exercises left with none", () => {
+    const w = workout([{ weight_kg: 100, reps: 5 }, { weight_kg: 100, reps: 5 }]);
     w.exercises.push({ exercise_id: "e2", superset_group: null, notes: "", sets: [blankSet("duration", "p1")] });
-    const out = withoutBlankSets(w, (id) => (id === "e2" ? "duration" : "weight_reps"));
-    expect(out.blankSets).toBe(2);
-    expect(out.emptyExercises).toBe(1);
-    expect(out.workout.exercises.map((e) => e.sets.map((s) => s.id))).toEqual([["s0"]]);
+    const out = onlyDoneSets(w, new Set(["s1"]));
+    expect(out.skipped).toBe(2);
+    expect(out.workout.exercises.map((e) => e.sets.map((s) => s.id))).toEqual([["s1"]]);
+  });
+});
+
+describe("fillForDone", () => {
+  it("fills open values from last time, and leaves set ones alone", () => {
+    const set = { ...blankSet("weight_reps", "s0"), reps: 8 };
+    const last = { set_type: "normal" as const, weight_kg: 60, reps: 10, duration_seconds: null, distance_m: null };
+    expect(fillForDone(set, "weight_reps", last)).toMatchObject({ weight_kg: 60, reps: 8 });
+    expect(fillForDone(set, "weight_reps")).toMatchObject({ weight_kg: null, reps: 8 });
   });
 
-  it("keeps a half-filled set so validation can flag it", () => {
-    const out = withoutBlankSets(workout([{ weight_kg: 100, reps: null }]), () => "weight_reps");
-    expect(out.blankSets).toBe(0);
+  it("counts an open bodyweight extra as 0 kg", () => {
+    expect(fillForDone({ ...blankSet("weighted_bodyweight", "s0"), reps: 8 }, "weighted_bodyweight").weight_kg).toBe(0);
+    expect(fillForDone({ ...blankSet("weight_reps", "s0"), reps: 8 }, "weight_reps").weight_kg).toBeNull();
   });
 });
 

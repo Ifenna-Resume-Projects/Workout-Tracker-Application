@@ -32,6 +32,7 @@ export function startFromRoutine(data: AppData, routineId: string, routine: Rout
       })),
     };
   });
+  for (const e of routine.exercises) if (e.rest_seconds !== null) draft.rest[e.exercise_id] = e.rest_seconds;
   saveDraft(data.user.userId, draft);
   navigate("/log");
   return true;

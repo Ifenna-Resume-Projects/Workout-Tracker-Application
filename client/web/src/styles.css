@@ -158,6 +158,23 @@ button.icon.subtle { background: none; border: none; color: var(--muted); width:
 .sets tr.warmup td { opacity: 0.8; }
 .set-kind { min-height: 36px; width: 36px; padding: 0; font-weight: 700; }
 .sets tr.warmup .set-kind { color: var(--warn); }
+.sets .done-cell { width: 44px; }
+.done-toggle { width: 40px; min-height: 36px; padding: 0; font-weight: 700; color: var(--muted); }
+.done-toggle.on { background: var(--ok); border-color: var(--ok); color: #fff; }
+.sets tr.done td { background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.sets tr.done td:first-child { border-radius: 8px 0 0 8px; }
+.sets tr.done td:last-child { border-radius: 0 8px 8px 0; }
+
+.rest-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  background: var(--surface); border-top: 1px solid var(--line);
+}
+.rest-bar .timer { min-width: 4.2ch; }
+.rest-bar .track { flex: 1 1 auto; max-width: 260px; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.rest-bar .fill { height: 100%; background: var(--accent); transition: width 0.25s linear; }
+.rest-bar button { padding: 0 12px; }
 
 .overlay { position: fixed; inset: 0; z-index: 10; background: rgb(0 0 0 / 0.45); display: flex; justify-content: center; align-items: flex-end; }
 .sheet {
