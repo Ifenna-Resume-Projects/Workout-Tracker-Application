@@ -7,7 +7,7 @@ device with no connection needed, and sync to the server when one is available.
 |---|---|---|
 | API | Java 21, Spring Boot | Render |
 | Database | PostgreSQL 17, Flyway migrations | Neon |
-| Client | React, TypeScript, IndexedDB | Vercel or Cloudflare Pages |
+| Client | React, TypeScript, IndexedDB | Cloudflare Workers (static assets) |
 
 **Status: Phases 1–5 done; phase 6 is ready to deploy.** [docs/deploy.md](docs/deploy.md) has the steps.
 
@@ -47,7 +47,7 @@ docs/
   sync-protocol.md                    Sync rules: versions, conflicts, idempotency, retries
   api/openapi.yaml                    The HTTP contract
   perf.md                             Query budgets and EXPLAIN ANALYZE results
-  deploy.md                           Neon, Render and Pages, step by step; cold-start numbers
+  deploy.md                           Neon, Render and Cloudflare, step by step; cold-start numbers
 
 .github/workflows/                    CI
 ```

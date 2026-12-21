@@ -1,0 +1,12 @@
+// Cloudflare Workers Builds: serves the built web app as static assets (no Worker code).
+// With this file, `wrangler deploy` and `wrangler versions upload` (pull-request previews)
+// know what to deploy, instead of guessing from a folder with two packages in it.
+// The name must match the Worker in the Cloudflare dashboard.
+{
+  "name": "workout-tracker-application",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    // Built by `npm run build --workspace web`. Its _headers file sets the CSP and the rest.
+    "directory": "./web/dist"
+  }
+}
