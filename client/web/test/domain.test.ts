@@ -105,3 +105,12 @@ describe("helpers", () => {
     expect(humanize("upper_back")).toBe("Upper back");
   });
 });
+
+describe("pagesHeaders", () => {
+  it("lets the page reach only itself and the API", async () => {
+    const { pagesHeaders } = await import("../headers");
+    expect(pagesHeaders("https://api.example.test/")).toContain("connect-src 'self' https://api.example.test;");
+    expect(pagesHeaders(undefined)).toContain("connect-src 'self';");
+    expect(() => pagesHeaders("http://api.example.test")).toThrow(/must be https/);
+  });
+});

@@ -9,7 +9,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -19,6 +22,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * hashed. Runs after the CORS filter, so a browser can read the 429.
  */
 final class AuthRateLimitFilter extends OncePerRequestFilter {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthRateLimitFilter.class);
 
     private final ClientAddress clientAddress;
     private final RateLimiter signIn;
@@ -40,7 +45,13 @@ final class AuthRateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        Optional<Duration> wait = limiterFor(request.getRequestURI()).tryAcquire(clientAddress.of(request));
+        String address = clientAddress.of(request);
+        if (log.isDebugEnabled()) {
+            // For checking CLIENT_IP_HEADER and TRUSTED_PROXY_HOPS after a deploy (docs/deploy.md).
+            log.debug("Auth request from {}; X-Forwarded-For {}; socket {}",
+                    address, Collections.list(request.getHeaders("X-Forwarded-For")), request.getRemoteAddr());
+        }
+        Optional<Duration> wait = limiterFor(request.getRequestURI()).tryAcquire(address);
         if (wait.isPresent()) {
             response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(wait.get().toSeconds()));
             problems.write(response, HttpStatus.TOO_MANY_REQUESTS, "Too many attempts",
