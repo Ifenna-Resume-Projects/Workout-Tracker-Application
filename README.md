@@ -9,8 +9,7 @@ device with no connection needed, and sync to the server when one is available.
 | Database | PostgreSQL 17, Flyway migrations | Neon |
 | Client | React, TypeScript, IndexedDB | Vercel or Cloudflare Pages |
 
-**Status: Phase 1.** The schema, sync contract and design documents exist. The backend and
-client code come next.
+**Status: Phase 2 in progress** (backend core).
 
 ## Layout
 
@@ -45,7 +44,7 @@ docs/
   api/openapi.yaml                    The HTTP contract
   perf.md                             Query budgets and EXPLAIN ANALYZE results
 
-.github/workflows/                    CI (Phase 2)
+.github/workflows/                    CI
 ```
 
 Spring appears only in `adapter/` and `config/`. In Phase 2 an ArchUnit test will fail the
@@ -71,8 +70,24 @@ docker run --rm --network host \
   -url=jdbc:postgresql://127.0.0.1:55432/workouts -user=workouts -password=workouts migrate
 ```
 
-Postgres listens on port 55432, to stay clear of any local install. Once the backend exists,
-it will run migrations itself at startup.
+Postgres listens on port 55432, to stay clear of any local install.
+
+## Backend
+
+Needs JDK 21 and Docker (the integration tests start Postgres with Testcontainers).
+
+```bash
+cd backend
+./gradlew build      # compile, unit, architecture and integration tests
+./gradlew bootRun    # needs the local database above; migrates it at startup
+curl localhost:8080/api/v1/health
+```
+
+| Variable | Default | Notes |
+|---|---|---|
+| `PORT` | `8080` | Render sets this |
+| `DATABASE_URL` | `jdbc:postgresql://127.0.0.1:55432/workouts` | JDBC form. For Neon use the direct endpoint, not `-pooler`, with `?sslmode=require` |
+| `DATABASE_USERNAME`, `DATABASE_PASSWORD` | `workouts` | |
 
 ## Roadmap
 
