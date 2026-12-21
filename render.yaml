@@ -1,0 +1,40 @@
+# Render Blueprint for the API. See docs/deploy.md for the whole setup, including Neon and Pages.
+services:
+  - type: web
+    name: workout-tracker-api
+    runtime: docker
+    plan: free
+    # Put it next to the Neon database: Ohio with Neon's aws-us-east-2.
+    region: ohio
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    # Doesn't touch the database, so Render's checks don't keep Neon awake.
+    healthCheckPath: /api/v1/health
+    # Deploy only from main, and only when these paths change.
+    branch: main
+    buildFilter:
+      paths:
+        - backend/**
+        - render.yaml
+    envVars:
+      # Neon's direct (not -pooler) host, in JDBC form:
+      # jdbc:postgresql://ep-xxx.us-east-2.aws.neon.tech/workouts?sslmode=require
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_USERNAME
+        sync: false
+      - key: DATABASE_PASSWORD
+        sync: false
+      # Base64 of 256 random bits, made once by Render. Rotating it only invalidates access
+      # tokens (15 minutes); refresh tokens are stored separately, so clients just refresh.
+      - key: JWT_SECRET
+        generateValue: true
+      # The web app's origin, such as https://workout-tracker.pages.dev. Comma-separated.
+      - key: ALLOWED_ORIGINS
+        sync: false
+      # Render appends the client's address to X-Forwarded-For. Check with docs/deploy.md
+      # ("Check the client address") before relying on it.
+      - key: CLIENT_IP_HEADER
+        value: X-Forwarded-For
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"

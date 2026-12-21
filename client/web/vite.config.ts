@@ -1,12 +1,21 @@
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vitest/config";
+import { defineConfig, type Plugin } from "vitest/config";
+import { contentSecurityPolicy, pagesHeaders } from "./headers";
 
 // sync-core is used from source, so editing it needs no separate build.
 const syncCore = fileURLToPath(new URL("../sync-core/src/index.ts", import.meta.url));
 
+const headers: Plugin = {
+  name: "pages-headers",
+  apply: "build",
+  generateBundle() {
+    this.emitFile({ type: "asset", fileName: "_headers", source: pagesHeaders(process.env.VITE_API_URL) });
+  },
+};
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), headers],
   resolve: { alias: { "@workout-tracker/sync-core": syncCore } },
   server: {
     port: 5173,
@@ -19,6 +28,8 @@ export default defineConfig({
       },
     },
   },
+  // `vite preview` sends the deployed policy, so a build can be checked against it locally.
+  preview: { headers: { "Content-Security-Policy": contentSecurityPolicy(process.env.VITE_API_URL) } },
   build: { target: "es2022", sourcemap: true },
   test: {
     environment: "happy-dom",

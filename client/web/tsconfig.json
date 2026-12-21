@@ -19,5 +19,5 @@
       "@workout-tracker/sync-core": ["../sync-core/src/index.ts"]
     }
   },
-  "include": ["src", "test", "vite.config.ts"]
+  "include": ["src", "test", "vite.config.ts", "headers.ts"]
 }

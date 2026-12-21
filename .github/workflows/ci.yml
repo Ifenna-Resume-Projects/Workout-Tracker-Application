@@ -52,3 +52,42 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+
+  image:
+    name: image (the API's Docker image boots, migrates and serves)
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: workouts
+          POSTGRES_USER: workouts
+          POSTGRES_PASSWORD: workouts
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U workouts" --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t workout-tracker-api backend
+      # The free tier's memory limit, so a footprint regression fails here and not on Render.
+      - name: Start it with 512 MB
+        run: |
+          docker run -d --name api --network host --memory 512m \
+            -e DATABASE_URL=jdbc:postgresql://127.0.0.1:5432/workouts \
+            -e DATABASE_USERNAME=workouts -e DATABASE_PASSWORD=workouts \
+            -e JWT_SECRET="$(openssl rand -base64 32)" -e PORT=8080 \
+            -e ALLOWED_ORIGINS=https://app.example.test workout-tracker-api
+          for i in $(seq 90); do curl -sf localhost:8080/api/v1/health && exit 0; sleep 2; done
+          docker logs api; exit 1
+      - name: Sign up and read the catalog
+        run: |
+          status=$(curl -s -o /tmp/tokens.json -w '%{http_code}' -X POST localhost:8080/api/v1/auth/register \
+            -H 'Content-Type: application/json' -H 'Origin: https://app.example.test' \
+            -d '{"email":"ci@example.test","password":"correct horse","display_name":"CI"}')
+          test "$status" = 201
+          token=$(jq -r .access_token /tmp/tokens.json)
+          count=$(curl -sf localhost:8080/api/v1/catalog/exercises -H "Authorization: Bearer $token" | jq '.exercises | length')
+          test "$count" -ge 60
+          echo "signed up; catalog has $count exercises"
+      - if: failure()
+        run: docker logs api

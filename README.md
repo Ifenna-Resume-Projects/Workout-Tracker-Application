@@ -9,7 +9,7 @@ device with no connection needed, and sync to the server when one is available.
 | Database | PostgreSQL 17, Flyway migrations | Neon |
 | Client | React, TypeScript, IndexedDB | Vercel or Cloudflare Pages |
 
-**Status: Phases 1–5 done.** Next: deployment.
+**Status: Phases 1–5 done; phase 6 is ready to deploy.** [docs/deploy.md](docs/deploy.md) has the steps.
 
 ## Layout
 
@@ -28,6 +28,7 @@ backend/                              Spring Boot service (Gradle)
     config/                           Wires the plain classes together as Spring beans
   src/main/resources/db/migration/    Flyway SQL migrations
   src/test/java/                      Domain unit tests; persistence tests on Testcontainers
+  Dockerfile                          The deployed image: layered jar, class data sharing
 
 client/                               npm workspaces (Node 20 or later)
   sync-core/                          Framework-free TypeScript: IndexedDB mutation queue,
@@ -37,12 +38,13 @@ client/                               npm workspaces (Node 20 or later)
 infra/
   docker-compose.yml                  Local Postgres matching Neon
   perf/                               Seed data and EXPLAIN queries for docs/perf.md
-  render.yaml                         Render blueprint (Phase 2)
+render.yaml                           Render blueprint for the API (Render reads it at the root)
 
 docs/
   sync-protocol.md                    Sync rules: versions, conflicts, idempotency, retries
   api/openapi.yaml                    The HTTP contract
   perf.md                             Query budgets and EXPLAIN ANALYZE results
+  deploy.md                           Neon, Render and Pages, step by step; cold-start numbers
 
 .github/workflows/                    CI
 ```
@@ -234,4 +236,5 @@ guide says how to check it.
    client, which needs it to show data from other devices).
 5. ~~**Web client:** logging, history, routines, conflict resolution screens, and the
    built-in exercise catalog.~~ Done.
-6. **Deployment:** Render, Neon and Pages.
+6. **Deployment:** Render, Neon and Pages. The image, blueprint, Pages headers, CI image check
+   and the runbook are done; creating the three accounts and services is the remaining step.
