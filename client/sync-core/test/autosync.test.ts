@@ -24,7 +24,7 @@ describe("AutoSync", () => {
     });
     const win = new Target();
     const doc = new Target();
-    const auto = new AutoSync(engine, { window: win, document: doc });
+    const auto = new AutoSync(engine, { window: win, document: doc, pollMs: 60_000 });
     return { server, engine, win, doc, auto };
   }
 
@@ -86,5 +86,22 @@ describe("AutoSync", () => {
     win.dispatchEvent(new Event("online"));
     await vi.advanceTimersByTimeAsync(10_000);
     expect(server.calls).toHaveLength(0);
+  });
+
+  it("pulls every poll interval while visible, and stops polling while hidden", async () => {
+    const { server, doc, auto } = setup();
+    auto.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.pullCalls).toBe(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.pullCalls).toBe(2);
+    doc.visibilityState = "hidden";
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(server.pullCalls).toBe(2);
+    doc.visibilityState = "visible";
+    doc.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(server.pullCalls).toBe(3);
+    auto.stop();
   });
 });

@@ -61,6 +61,30 @@ WHERE user_id = :user_id AND change_seq > 1400
 ORDER BY change_seq
 LIMIT 200;
 
+\echo '=== Q7 pull: which aggregates changed (the query JdbcChanges runs, limit 200 + 1)'
+EXPLAIN (ANALYZE, BUFFERS, SETTINGS)
+SELECT entity, id, change_seq FROM (
+  (SELECT 'exercise' AS entity, id, change_seq FROM exercises
+   WHERE user_id = :user_id AND change_seq > 1400 ORDER BY change_seq LIMIT 201)
+  UNION ALL
+  (SELECT 'routine', id, change_seq FROM routines
+   WHERE user_id = :user_id AND change_seq > 1400 ORDER BY change_seq LIMIT 201)
+  UNION ALL
+  (SELECT 'workout', id, change_seq FROM workouts
+   WHERE user_id = :user_id AND change_seq > 1400 ORDER BY change_seq LIMIT 201)
+) changed
+ORDER BY change_seq
+LIMIT 201;
+
+SELECT array_agg(id) AS page_ids FROM (
+  SELECT id FROM workouts WHERE user_id = :user_id AND change_seq > 1400 ORDER BY change_seq LIMIT 200
+) page \gset
+
+\echo '=== Q8 pull: sets of 200 workouts in one query (JdbcWorkouts.findMany)'
+EXPLAIN (ANALYZE, BUFFERS, SETTINGS)
+SELECT workout_id, exercise_position, id, set_type, weight_kg, reps, duration_seconds, distance_m, rpe
+FROM workout_sets WHERE workout_id = ANY(:'page_ids'::uuid[]) ORDER BY workout_id, exercise_position, position;
+
 \echo '=== Sizes'
 SELECT relname AS table_name,
        pg_size_pretty(pg_table_size(c.oid))   AS table_size,

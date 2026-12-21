@@ -293,12 +293,44 @@ with a new mutation that has a new `mutation_id`.
 
 Data is never discarded without the user choosing it.
 
+## Pull
+
+`GET /api/v1/sync/changes?cursor=<n>&limit=<m>` returns the user's own aggregates whose
+`change_seq` is above the cursor, oldest change first. Each one appears once, with its full
+current state, and tombstones are included. Built-in exercises are not included.
+
+```json
+{
+  "changes": [
+    { "entity": "workout", "change_seq": 41,
+      "state": { "id": "…", "version": 3, "deleted": false, "updated_at": "…", "data": { … } } }
+  ],
+  "cursor": 41,
+  "has_more": false,
+  "server_time": "2026-12-21T10:00:00Z"
+}
+```
+
+- **The cursor never skips a change.** Sync writes lock the user's row and take the next
+  `change_seq` while holding it, so one user's writes commit in `change_seq` order. Once a
+  reader sees N, every change below N is already visible.
+- **Paging.** `limit` defaults to 200, with a maximum of 500. Repeat with the returned
+  `cursor` while `has_more` is true. An empty page returns the cursor unchanged.
+- **Repeats are harmless.** An aggregate written while a page is read may arrive with newer
+  content than its `change_seq` says. It arrives again under its new `change_seq`. A device's
+  own pushes also come back. Clients keep whichever version is higher.
+
+### Client rules for pull
+
+- Pull after pushing, so the device's own changes are already on the server.
+- **Never overwrite a local entity that has queued or parked mutations.** Those changes are
+  newer from this device's point of view. Their conflicts, if any, come from the push.
+- Otherwise store the server's state when its version is at least the local `serverVersion`.
+- Save the new cursor in the same transaction as the entities it covers, so a crash can
+  replay a page but never skip one.
+
 ## Phase 2 and open questions
 
-- **Pull.** `GET /api/v1/sync/changes?cursor=<change_seq>` returning aggregates (tombstones
-  included) with `change_seq` above the cursor, using the `(user_id, change_seq)` indexes.
-  Because each user's writes are serialized by the row lock, a transaction can't commit a
-  lower `change_seq` after a client has read a higher one, so the cursor never skips rows.
 - **Retention jobs** for `idempotency_records` (expired) and `sync_mutations` (over 90 days).
 - **Large accounts.** Rewriting a workout's sets on every edit is simple and fine at the sizes
   expected. If profiling shows otherwise, update sets by ID and delete only removed ones.

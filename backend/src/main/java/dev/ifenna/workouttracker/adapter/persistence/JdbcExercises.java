@@ -35,6 +35,15 @@ class JdbcExercises implements SyncPorts.Exercises {
     }
 
     @Override
+    public java.util.List<Stored<ExerciseData>> findMany(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return java.util.List.of();
+        }
+        return jdbc.sql("SELECT " + COLUMNS + " FROM exercises WHERE id = ANY(?)").param(Jdbc.array(ids))
+                .query(JdbcExercises::row).list();
+    }
+
+    @Override
     public Optional<Stored<ExerciseData>> findLiveByName(UUID userId, String name) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM exercises WHERE user_id = ? AND lower(name) = lower(?) AND deleted_at IS NULL")
                 .params(userId, name).query(JdbcExercises::row).optional();

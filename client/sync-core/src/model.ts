@@ -61,6 +61,8 @@ export interface SyncMeta {
   nextSeq: number;
   /** Halved after a 413, then raised by one after each successful batch. */
   batchLimit: number;
+  /** The last change_seq pulled from the server. */
+  pullCursor: number;
 }
 
 /**

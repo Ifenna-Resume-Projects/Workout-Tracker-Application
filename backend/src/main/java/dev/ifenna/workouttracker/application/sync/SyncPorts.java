@@ -46,6 +46,9 @@ public final class SyncPorts {
 
         Optional<Stored<T>> find(UUID id);
 
+        /** The given aggregates that exist, in no particular order, in a fixed number of queries. */
+        java.util.List<Stored<T>> findMany(Collection<UUID> ids);
+
         void insert(UUID userId, UUID id, T data, long changeSeq);
 
         void replace(UUID id, T data, int newVersion, long changeSeq);
@@ -80,6 +83,18 @@ public final class SyncPorts {
         java.util.List<LoggedSet> history(UUID userId, UUID exerciseId);
 
         void replace(UUID userId, UUID exerciseId, Collection<PersonalRecord> records);
+    }
+
+    /** The change feed's index: which aggregates changed, without loading them. */
+    public interface Changes {
+
+        /**
+         * Up to {@code limit} of the user's own aggregates with change_seq above {@code cursor},
+         * tombstones included, in change_seq order.
+         */
+        java.util.List<ChangeRef> after(UUID userId, long cursor, int limit);
+
+        record ChangeRef(dev.ifenna.workouttracker.domain.sync.EntityType type, UUID id, long changeSeq) {}
     }
 
     public record Stores(Users users, Ledger ledger, Exercises exercises, Routines routines, Workouts workouts, Records records) {}

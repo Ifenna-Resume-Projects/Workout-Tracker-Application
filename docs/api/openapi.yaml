@@ -3,7 +3,7 @@ info:
   title: Workout Tracker sync API
   version: 1.0.0
   description: |
-    Push endpoint for offline-first clients. The rules behind each outcome are in
+    Push and pull endpoints for offline-first clients. The rules behind each outcome are in
     docs/sync-protocol.md, which wins if the two ever disagree.
 
 servers:
@@ -87,6 +87,42 @@ paths:
           description: |
             The database is unavailable, for example while it wakes from scale-to-zero. Some
             mutations may already have applied; retrying the same key and body is safe.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /sync/changes:
+    get:
+      operationId: pullChanges
+      summary: The user's aggregates that changed after a cursor
+      description: |
+        Each changed aggregate appears once, at its latest change, with its full current state.
+        Tombstones are included. Built-in exercises are not. Start from cursor 0, and repeat
+        with the returned cursor while has_more is true. The cursor never skips a change.
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: integer, format: int64, minimum: 0, default: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 200 }
+      responses:
+        "200":
+          description: One page of changes, oldest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChangesPage" }
+        "400":
+          description: cursor or limit is out of range.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: Missing or expired access token.
+        "503":
+          description: The database is unavailable. Retry after the given time.
           headers:
             Retry-After: { $ref: "#/components/headers/RetryAfter" }
           content:
@@ -341,6 +377,26 @@ components:
             - $ref: "#/components/schemas/RoutinePayload"
             - $ref: "#/components/schemas/WorkoutPayload"
             - type: "null"
+
+    ChangesPage:
+      type: object
+      required: [changes, cursor, has_more, server_time]
+      properties:
+        changes:
+          type: array
+          items:
+            type: object
+            required: [entity, change_seq, state]
+            properties:
+              entity: { type: string, enum: [exercise, routine, workout] }
+              change_seq: { type: integer, format: int64 }
+              state: { $ref: "#/components/schemas/EntityState" }
+        cursor:
+          type: integer
+          format: int64
+          description: Pass as the next request's cursor. Unchanged when the page is empty.
+        has_more: { type: boolean }
+        server_time: { type: string, format: date-time }
 
     MutationError:
       type: object

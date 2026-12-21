@@ -54,10 +54,11 @@ describe("SyncEngine", () => {
     expect(server.healthCalls).toBe(2);
   });
 
-  it("doesn't call health with an empty queue", async () => {
+  it("warms the server up before the first pull too", async () => {
     const { engine, server } = setup();
     expect(await engine.sync()).toMatchObject({ phase: "idle" });
-    expect(server.healthCalls).toBe(0);
+    expect(server.healthCalls).toBe(1);
+    expect(server.pullCalls).toBe(1);
   });
 
   it("resends the same key and body after a lost response, and the change applies once", async () => {
@@ -194,7 +195,7 @@ describe("SyncEngine", () => {
 
   it("resolves a duplicate exercise name by using the server's exercise", async () => {
     const { engine, server, store } = setup();
-    server.rows.set(EX2, { type: "exercise", version: 1, deleted: false, data: exercise("Squat") });
+    server.add("exercise", EX2, exercise("Squat"));
     await engine.save("exercise", EX1, exercise("squat"));
     await engine.save("workout", W1, workout(EX1));
     expect(await engine.sync()).toMatchObject({ pending: 1, parked: 1 });
@@ -229,5 +230,71 @@ describe("SyncEngine", () => {
     await engine.save("exercise", EX1, exercise());
     await engine.sync();
     expect(phases).toEqual(["idle:1", "syncing:1", "idle:0"]);
+  });
+});
+
+describe("SyncEngine pull", () => {
+  it("pulls other devices' changes after pushing, page by page, and reports what changed", async () => {
+    const { engine, server, store } = setup();
+    server.pageSize = 2;
+    for (const id of [EX1, EX2]) server.add("exercise", id, exercise(`Remote ${id.slice(-1)}`));
+    server.add("workout", W1, workout(EX1, "From the phone"));
+    const changed: string[][] = [];
+    engine.onRemoteChange((keys) => changed.push(keys));
+
+    expect(await engine.sync()).toMatchObject({ phase: "idle" });
+    expect(server.pullCalls).toBe(2);
+    expect(changed).toEqual([[`exercise:${EX1}`, `exercise:${EX2}`], [`workout:${W1}`]]);
+    expect(await store.getEntity(entityKey("workout", W1))).toMatchObject({ serverVersion: 1, data: { name: "From the phone" } });
+    expect(await store.read([], (s) => s.meta.pullCursor)).toBe(3);
+
+    // Only what changed since is fetched next time.
+    server.remove(W1);
+    await engine.sync();
+    expect(changed.at(-1)).toEqual([`workout:${W1}`]);
+    expect(await store.getEntity(entityKey("workout", W1))).toMatchObject({ deleted: true, serverVersion: 2, data: { name: "From the phone" } });
+  });
+
+  it("doesn't report a device's own pushes coming back as remote changes", async () => {
+    const { engine } = setup();
+    const changed: string[][] = [];
+    engine.onRemoteChange((keys) => changed.push(keys));
+    await engine.save("exercise", EX1, exercise());
+    await engine.sync();
+    await engine.sync();
+    expect(changed).toEqual([]);
+  });
+
+  it("never overwrites an entity with unsent local changes", async () => {
+    const { engine, server, store } = setup();
+    await engine.save("exercise", EX1, exercise("Squat"));
+    await engine.sync();
+    server.edit(EX1, exercise("Renamed on the phone"));
+    server.up = false;
+    await engine.save("exercise", EX1, exercise("Renamed here"));
+    server.up = true;
+    // The push conflicts and parks; the pull must leave the local copy alone.
+    expect(await engine.sync({ ignoreBackoff: true })).toMatchObject({ parked: 1 });
+    expect(((await store.getEntity(entityKey("exercise", EX1)))!.data as ExercisePayload).name).toBe("Renamed here");
+  });
+
+  it("backs off a failing pull without blocking pushes", async () => {
+    const { engine, server, now } = setup();
+    server.pullFaults.push({ kind: "status", status: 503 });
+    expect(await engine.sync()).toMatchObject({ phase: "waiting", nextAttemptAt: now() + 1000 });
+    expect(await engine.sync()).toMatchObject({ phase: "waiting" });
+    expect(server.pullCalls).toBe(1);
+    await engine.save("exercise", EX1, exercise());
+    await engine.sync();
+    expect(server.rows.has(EX1)).toBe(true);
+    expect(await engine.sync({ ignoreBackoff: true })).toMatchObject({ phase: "idle" });
+    expect(server.pullCalls).toBe(2);
+  });
+
+  it("refreshes the token for a pull too", async () => {
+    const { engine, server, tokens } = setup();
+    server.pullFaults.push({ kind: "unauthorized" });
+    expect(await engine.sync()).toMatchObject({ phase: "idle" });
+    expect(tokens.refreshes).toBe(1);
   });
 });

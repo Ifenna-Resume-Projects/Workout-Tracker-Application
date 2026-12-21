@@ -3,10 +3,11 @@ import type { TokenProvider } from "./auth.js";
 import { defaultLocks, type Locks } from "./locks.js";
 import { defaultEnv, entityKey, parked, type EntityKey, type Env, type InflightBatch } from "./model.js";
 import type { EntityType, PayloadFor } from "./protocol.js";
+import { applyPulled, pulledKeys } from "./pull.js";
 import { abandonInflight, applyResponse, deleteEntity, nextBatch, recordRetry, saveEntity, splitInflight } from "./queue.js";
 import { resolve as resolveMutation, type Resolution } from "./resolve.js";
 import type { SyncStore } from "./store.js";
-import type { PushOutcome, Transport } from "./transport.js";
+import type { PullOutcome, PushOutcome, Transport } from "./transport.js";
 
 /**
  * - `idle`: nothing left to send (parked mutations may still wait for the user).
@@ -48,8 +49,8 @@ const SYNC_LOCK = "workout-tracker-sync";
 type PassResult = Pick<SyncStatus, "phase" | "nextAttemptAt" | "error">;
 
 /**
- * Sends the queue to the server. One tab at a time syncs, under a Web Lock; the others see
- * `syncing`. Local changes go through `save`, `delete` and `resolve` so they are queued in
+ * Sends the queue to the server, then pulls what changed elsewhere. One tab at a time syncs,
+ * under a Web Lock; the others see `syncing`. Local changes go through `save`, `delete` and `resolve` so they are queued in
  * the same transaction as the change itself.
  */
 export class SyncEngine {
@@ -71,6 +72,9 @@ export class SyncEngine {
   private current: SyncStatus = { phase: "idle", pending: 0, parked: 0, nextAttemptAt: null, error: null, lastSyncedAt: null };
   private readonly statusListeners = new Set<(status: SyncStatus) => void>();
   private readonly changeListeners = new Set<() => void>();
+  private readonly remoteListeners = new Set<(keys: EntityKey[]) => void>();
+  private pullAttempt = 0;
+  private pullRetryAt: number | null = null;
 
   constructor(options: SyncEngineOptions) {
     this.store = options.store;
@@ -98,6 +102,12 @@ export class SyncEngine {
   onLocalChange(listener: () => void): () => void {
     this.changeListeners.add(listener);
     return () => this.changeListeners.delete(listener);
+  }
+
+  /** Calls `listener` with the entities a pull changed, so the UI can reload them. */
+  onRemoteChange(listener: (keys: EntityKey[]) => void): () => void {
+    this.remoteListeners.add(listener);
+    return () => this.remoteListeners.delete(listener);
   }
 
   async save<T extends EntityType>(type: T, id: string, data: PayloadFor[T]): Promise<void> {
@@ -154,7 +164,10 @@ export class SyncEngine {
     if (this.fatal !== null) return { phase: "error", nextAttemptAt: null, error: this.fatal };
     if (!this.isOnline()) return { phase: "offline", nextAttemptAt: null, error: null };
     await this.publish({ phase: "syncing", nextAttemptAt: null, error: null });
-    const result = await this.locks.run(SYNC_LOCK, { ifAvailable: true }, () => this.drain(ignoreBackoff));
+    const result = await this.locks.run(SYNC_LOCK, { ifAvailable: true }, async () => {
+      const pushed = await this.drain(ignoreBackoff);
+      return pushed.phase === "idle" ? this.pullAll(ignoreBackoff) : pushed;
+    });
     // Null: another tab holds the lock and is sending this same queue.
     return result ?? { phase: "syncing", nextAttemptAt: null, error: null };
   }
@@ -169,11 +182,8 @@ export class SyncEngine {
       }
       skipBackoff = false;
 
-      if (this.lastContact === null || this.clock() - this.lastContact > this.warmUpAfterMs) {
-        if (!(await this.transport.health())) {
-          return this.retryLater(batch, { kind: "retry", retryAfterMs: null, reason: "health check failed", reachedServer: false });
-        }
-        this.lastContact = this.clock();
+      if (!(await this.warmUp())) {
+        return this.retryLater(batch, { kind: "retry", retryAfterMs: null, reason: "health check failed", reachedServer: false });
       }
 
       const outcome = await this.send(batch);
@@ -200,16 +210,64 @@ export class SyncEngine {
     }
   }
 
+  /** Pulls every page after the stored cursor. Each page and its cursor commit together. */
+  private async pullAll(ignoreBackoff: boolean): Promise<PassResult> {
+    if (!ignoreBackoff && this.pullRetryAt !== null && this.pullRetryAt > this.clock()) {
+      return { phase: "waiting", nextAttemptAt: this.pullRetryAt, error: null };
+    }
+    for (;;) {
+      if (!(await this.warmUp())) return this.pullFailed({ kind: "retry", retryAfterMs: null, reason: "health check failed", reachedServer: false });
+      const cursor = await this.store.read([], (s) => s.meta.pullCursor);
+      const outcome = await this.authorized((token) => this.transport.pull(cursor, token));
+      if (outcome === "signed_out" || outcome.kind === "unauthorized") return { phase: "signed_out", nextAttemptAt: null, error: null };
+      if (outcome.kind === "retry") return this.pullFailed(outcome);
+      if (outcome.kind === "fatal") {
+        // Not a reason to stop pushing; report it and try again on the next trigger.
+        return { phase: "error", nextAttemptAt: null, error: `The server refused a pull (HTTP ${outcome.status}): ${outcome.detail}` };
+      }
+      const page = outcome.response;
+      const changed = await this.store.update(pulledKeys(page), (s) => applyPulled(s, page));
+      this.lastContact = this.clock();
+      this.pullAttempt = 0;
+      this.pullRetryAt = null;
+      this.current = { ...this.current, lastSyncedAt: this.lastContact };
+      if (changed.length > 0) for (const listener of this.remoteListeners) listener(changed);
+      if (!page.has_more || page.changes.length === 0) return { phase: "idle", nextAttemptAt: null, error: null };
+    }
+  }
+
+  private pullFailed(outcome: Extract<PullOutcome, { kind: "retry" }>): PassResult {
+    if (outcome.reachedServer) this.lastContact = this.clock();
+    const wait = retryWait(this.pullAttempt++, outcome.retryAfterMs, this.random);
+    this.pullRetryAt = this.clock() + wait;
+    return { phase: outcome.reachedServer ? "waiting" : "offline", nextAttemptAt: this.pullRetryAt, error: null };
+  }
+
+  /** Calls health first if the server may be asleep. False if it couldn't be reached. */
+  private async warmUp(): Promise<boolean> {
+    if (this.lastContact !== null && this.clock() - this.lastContact <= this.warmUpAfterMs) return true;
+    if (!(await this.transport.health())) return false;
+    this.lastContact = this.clock();
+    return true;
+  }
+
   /** Sends a batch, refreshing the token once after a 401 and resending the same key and body. */
-  private async send(batch: InflightBatch): Promise<PushOutcome | "signed_out"> {
+  private send(batch: InflightBatch): Promise<PushOutcome | "signed_out"> {
+    return this.authorized((token) => this.transport.push(batch.key, batch.body, token));
+  }
+
+  /** Runs a request with the access token, refreshing it once after a 401. */
+  private async authorized<O extends { kind: string }>(
+    request: (token: string) => Promise<O>,
+  ): Promise<O | "signed_out" | Extract<PushOutcome, { kind: "retry" }>> {
     try {
       const token = await this.tokens.accessToken();
       if (token === null) return "signed_out";
-      const outcome = await this.transport.push(batch.key, batch.body, token);
+      const outcome = await request(token);
       if (outcome.kind !== "unauthorized") return outcome;
       const fresh = await this.tokens.refresh(token);
       if (fresh === null) return "signed_out";
-      return await this.transport.push(batch.key, batch.body, fresh);
+      return await request(fresh);
     } catch (error) {
       // A token refresh that couldn't reach the server.
       return { kind: "retry", retryAfterMs: null, reason: String(error), reachedServer: false };

@@ -304,6 +304,114 @@ class SyncIT extends IntegrationTest {
         assertThat(record(exercise, "heaviest_weight")).isEqualByComparingTo("80");
     }
 
+    // ------------------------------------------------------------------ pull: GET /api/v1/sync/changes
+
+    @Test
+    void pullReturnsEachChangedAggregateOnceInChangeOrderWithTombstones() {
+        UUID exercise = UUID.randomUUID();
+        UUID workout = UUID.randomUUID();
+        Map<String, Object> edited = workoutPayload(exercise, "60", 5, "62.5", 3);
+        pushOk(create("exercise", exercise, exercisePayload("Pull squat")), create("workout", workout, workoutPayload(exercise, "40", 8)));
+        pushOk(update("workout", workout, 1, edited));
+        pushOk(delete("exercise", exercise, 1));
+
+        JsonNode page = pull("cursor=0");
+        JsonNode changes = page.get("changes");
+        assertThat(changes).hasSize(2);
+        // Workout last written at change 3, exercise deleted at change 4.
+        assertThat(changes.get(0).get("entity").asString()).isEqualTo("workout");
+        assertThat(changes.get(0).get("change_seq").asLong()).isEqualTo(3);
+        JsonNode workoutState = changes.get(0).get("state");
+        assertThat(workoutState.get("id").asString()).isEqualTo(workout.toString());
+        assertThat(workoutState.get("version").asInt()).isEqualTo(2);
+        assertThat(workoutState.get("deleted").asBoolean()).isFalse();
+        assertThat(workoutState.get("data")).isEqualTo(Json.parse(Json.write(edited)));
+
+        JsonNode tombstone = changes.get(1);
+        assertThat(tombstone.get("entity").asString()).isEqualTo("exercise");
+        assertThat(tombstone.get("state").get("deleted").asBoolean()).isTrue();
+        assertThat(tombstone.get("state").get("version").asInt()).isEqualTo(2);
+        assertThat(tombstone.get("state").get("data").isNull()).isTrue();
+
+        assertThat(page.get("cursor").asLong()).isEqualTo(4);
+        assertThat(page.get("has_more").asBoolean()).isFalse();
+        assertThat(pull("cursor=3").get("changes")).hasSize(1);
+    }
+
+    @Test
+    void pullPagesThroughChangesAndKeepsTheCursorWhenNothingIsNew() {
+        for (int i = 0; i < 5; i++) {
+            createExercise("Paged " + i);
+        }
+        List<String> names = new ArrayList<>();
+        long cursor = 0;
+        List<Boolean> more = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            JsonNode page = pull("cursor=" + cursor + "&limit=2");
+            page.get("changes").values().forEach(c -> names.add(c.get("state").get("data").get("name").asString()));
+            cursor = page.get("cursor").asLong();
+            more.add(page.get("has_more").asBoolean());
+        }
+        assertThat(names).containsExactly("Paged 0", "Paged 1", "Paged 2", "Paged 3", "Paged 4");
+        assertThat(more).containsExactly(true, true, false);
+
+        JsonNode empty = pull("cursor=" + cursor);
+        assertThat(empty.get("changes")).isEmpty();
+        assertThat(empty.get("cursor").asLong()).isEqualTo(cursor);
+    }
+
+    @Test
+    void pullReturnsRoutinesAsPushed() {
+        UUID exercise = createExercise("Routine row");
+        UUID routine = UUID.randomUUID();
+        Map<String, Object> planned = new LinkedHashMap<>();
+        planned.put("set_type", "normal");
+        planned.put("weight_kg", 50);
+        planned.put("reps", 10);
+        planned.put("duration_seconds", null);
+        planned.put("distance_m", null);
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("exercise_id", exercise.toString());
+        entry.put("superset_group", 1);
+        entry.put("rest_seconds", 90);
+        entry.put("notes", "slow");
+        entry.put("planned_sets", List.of(planned, planned));
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("name", "Pull day");
+        payload.put("notes", "");
+        payload.put("exercises", List.of(entry));
+        pushOk(create("routine", routine, payload));
+
+        JsonNode changes = pull("cursor=1").get("changes");
+        assertThat(changes).hasSize(1);
+        assertThat(changes.get(0).get("entity").asString()).isEqualTo("routine");
+        assertThat(changes.get(0).get("state").get("data")).isEqualTo(Json.parse(Json.write(payload)));
+    }
+
+    @Test
+    void pullShowsOnlyTheUsersOwnAggregates() {
+        createExercise("Mine");
+        jdbc.sql("INSERT INTO exercises (id, user_id, name, exercise_type, primary_muscle) VALUES (?, NULL, ?, 'weight_reps', 'chest')")
+                .params(UUID.randomUUID(), "Built-in " + UUID.randomUUID()).update();
+        String mine = token;
+        token = register().get("access_token").asString();
+        createExercise("Someone else's");
+
+        token = mine;
+        JsonNode changes = pull("cursor=0").get("changes");
+        assertThat(changes).hasSize(1);
+        assertThat(changes.get(0).get("state").get("data").get("name").asString()).isEqualTo("Mine");
+    }
+
+    @Test
+    void pullRejectsBadParametersAndMissingTokens() {
+        for (String query : List.of("cursor=-1", "cursor=x", "limit=0", "limit=501", "limit=ten")) {
+            var response = http().header("Authorization", "Bearer " + token).get(ChangesController.PATH + "?" + query);
+            assertThat(response.statusCode()).as(query).isEqualTo(400);
+        }
+        assertThat(http().get(ChangesController.PATH).statusCode()).isEqualTo(401);
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private JsonNode register() {
@@ -335,6 +443,13 @@ class SyncIT extends IntegrationTest {
         JsonNode results = Json.parse(response.body()).get("results");
         assertThat(results).hasSize(mutations.length);
         return results;
+    }
+
+    private JsonNode pull(String query) {
+        var response = http().header("Authorization", "Bearer " + token).get(ChangesController.PATH + "?" + query);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Cache-Control")).hasValueSatisfying(v -> assertThat(v).contains("no-store"));
+        return Json.parse(response.body());
     }
 
     private HttpResponse<String> push(String key, String body) {

@@ -7,6 +7,7 @@ import dev.ifenna.workouttracker.application.auth.PasswordHasher;
 import dev.ifenna.workouttracker.application.auth.RefreshTokenStore;
 import dev.ifenna.workouttracker.application.auth.UserStore;
 import dev.ifenna.workouttracker.application.common.TransactionRunner;
+import dev.ifenna.workouttracker.application.sync.ChangeFeed;
 import dev.ifenna.workouttracker.application.sync.IdempotentRequests;
 import dev.ifenna.workouttracker.application.sync.SyncPorts;
 import dev.ifenna.workouttracker.application.sync.SyncService;
@@ -48,6 +49,19 @@ class ApplicationConfig {
             SyncPorts.Records records,
             TransactionRunner transactions) {
         return new SyncService(new SyncPorts.Stores(users, ledger, exercises, routines, workouts, records), transactions);
+    }
+
+    @Bean
+    ChangeFeed changeFeed(
+            SyncPorts.Changes changes,
+            SyncPorts.Users users,
+            SyncPorts.Ledger ledger,
+            SyncPorts.Exercises exercises,
+            SyncPorts.Routines routines,
+            SyncPorts.Workouts workouts,
+            SyncPorts.Records records,
+            TransactionRunner transactions) {
+        return new ChangeFeed(changes, new SyncPorts.Stores(users, ledger, exercises, routines, workouts, records), transactions);
     }
 
     @Bean

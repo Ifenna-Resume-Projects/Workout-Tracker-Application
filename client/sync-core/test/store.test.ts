@@ -69,7 +69,7 @@ describe.each(stores)("%s", (_name, open) => {
     expect(await store.listEntities("workout")).toEqual([]);
     const batch = await store.update([], (s) => s.inflight);
     expect(batch?.mutationIds).toHaveLength(2);
-    expect(await store.update([], (s) => s.meta)).toEqual({ clientId: "client-1", nextSeq: 3, batchLimit: 100 });
+    expect(await store.update([], (s) => s.meta)).toEqual({ clientId: "client-1", nextSeq: 3, batchLimit: 100, pullCursor: 0 });
   });
 
   it("doesn't let callers change stored state through returned objects", async () => {
@@ -98,5 +98,27 @@ describe("IndexedDbStore across tabs", () => {
       [2, EX2],
     ]);
     expect(await tab2.update([], (s) => s.meta.clientId)).toBe("client-1");
+  });
+});
+
+describe("IndexedDbStore upgrades", () => {
+  it("fills meta fields that older records don't have", async () => {
+    const factory = new IDBFactory();
+    const store = await IndexedDbStore.open({ indexedDB: factory, newId: () => "client-1" });
+    await store.update([], () => undefined);
+    // Write meta the way the first release did, without pullCursor.
+    await new Promise<void>((resolve, reject) => {
+      const request = factory.open("workout-tracker-sync", 1);
+      request.onsuccess = () => {
+        const tx = request.result.transaction("meta", "readwrite");
+        tx.objectStore("meta").put({ clientId: "client-1", nextSeq: 5, batchLimit: 100 }, "meta");
+        tx.oncomplete = () => {
+          request.result.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+    });
+    expect(await store.read([], (s) => s.meta)).toEqual({ clientId: "client-1", nextSeq: 5, batchLimit: 100, pullCursor: 0 });
   });
 });
