@@ -1,11 +1,14 @@
 package dev.ifenna.workouttracker.config;
 
 import dev.ifenna.workouttracker.adapter.security.AuthProperties;
+import dev.ifenna.workouttracker.adapter.security.RateLimitProperties;
 import dev.ifenna.workouttracker.application.auth.AccessTokenIssuer;
+import dev.ifenna.workouttracker.application.auth.AuthLimits;
 import dev.ifenna.workouttracker.application.auth.AuthService;
 import dev.ifenna.workouttracker.application.auth.PasswordHasher;
 import dev.ifenna.workouttracker.application.auth.RefreshTokenStore;
 import dev.ifenna.workouttracker.application.auth.UserStore;
+import dev.ifenna.workouttracker.application.common.RateLimiter;
 import dev.ifenna.workouttracker.application.common.TransactionRunner;
 import dev.ifenna.workouttracker.application.sync.ChangeFeed;
 import dev.ifenna.workouttracker.application.sync.ExerciseCatalog;
@@ -35,9 +38,13 @@ class ApplicationConfig {
             AccessTokenIssuer accessTokens,
             TransactionRunner transactions,
             Clock clock,
-            AuthProperties properties) {
+            AuthProperties properties,
+            RateLimitProperties limits) {
+        var authLimits = new AuthLimits(
+                new RateLimiter(limits.failedLogInsPerEmail(), clock, limits.maxTrackedKeys()),
+                new RateLimiter(limits.registrations(), clock, 1));
         return new AuthService(
-                users, refreshTokens, hasher, accessTokens, transactions, clock, properties.refreshTokenLifetime());
+                users, refreshTokens, hasher, accessTokens, transactions, clock, properties.refreshTokenLifetime(), authLimits);
     }
 
     @Bean
