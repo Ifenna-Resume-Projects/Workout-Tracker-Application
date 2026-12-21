@@ -9,7 +9,8 @@ device with no connection needed, and sync to the server when one is available.
 | Database | PostgreSQL 17, Flyway migrations | Neon |
 | Client | React, TypeScript, IndexedDB | Vercel or Cloudflare Pages |
 
-**Status: Phase 2 done** (backend core). Next: `client/sync-core`.
+**Status: Phase 3 in progress.** The backend core is done; `client/sync-core` has its queue,
+coalescing, batching and conflict resolution. Next: the IndexedDB store, HTTP transport and sync engine.
 
 ## Layout
 
@@ -29,7 +30,7 @@ backend/                              Spring Boot service (Gradle)
   src/main/resources/db/migration/    Flyway SQL migrations
   src/test/java/                      Domain unit tests; persistence tests on Testcontainers
 
-client/                               pnpm workspace
+client/                               npm workspaces (Node 20 or later)
   sync-core/                          Framework-free TypeScript: IndexedDB mutation queue,
                                       backoff, conflict states. Tested without React.
   web/                                React app (Vite); uses sync-core
@@ -76,6 +77,23 @@ docker run --rm --network host \
 ```
 
 Postgres listens on port 55432, to stay clear of any local install.
+
+## Client sync core
+
+```bash
+cd client
+npm ci
+npm run typecheck && npm test
+```
+
+`sync-core` has no UI framework. Its rules run synchronously on state loaded by a `SyncStore`
+inside one transaction, so they are tested as plain functions:
+
+- `saveEntity` and `deleteEntity` change the local copy and queue a mutation, merging it into
+  one that was never sent.
+- `nextBatch` builds the next request, or returns the stored one until it has a final answer.
+- `applyResponse`, `splitInflight` (after 413) and `recordRetry` handle the answers.
+- `resolve` applies the user's choice for a parked conflict or rejection.
 
 ## Backend
 
@@ -135,7 +153,7 @@ Access tokens last 15 minutes and refresh tokens 60 days. Send `Authorization: B
 
 ## Roadmap
 
-1. **Foundations** (this phase): layout, schema, sync contract, design documents.
+1. ~~**Foundations:** layout, schema, sync contract, design documents.~~ Done.
 2. ~~**Backend core:** Gradle project, domain model, the sync endpoint, auth, Testcontainers
    tests, CI.~~ Done.
 3. **sync-core:** the queue, coalescing, backoff and conflict states, tested against a fake
