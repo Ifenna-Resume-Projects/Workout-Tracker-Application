@@ -10,7 +10,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * as Neon. One container is shared by every test class, which keeps the suite fast; tests
  * isolate themselves by creating their own users.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "app.auth.jwt-secret=dGVzdC1vbmx5LXNlY3JldC10ZXN0LW9ubHktc2VjcmV0LTEyMzQ=")
 public abstract class IntegrationTest {
 
     @ServiceConnection
