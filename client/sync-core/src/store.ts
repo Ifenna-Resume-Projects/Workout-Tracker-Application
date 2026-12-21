@@ -10,6 +10,8 @@ import { MAX_BATCH_MUTATIONS } from "./protocol.js";
  */
 export interface SyncStore {
   update<T>(keys: readonly EntityKey[], fn: (state: SyncState) => T): Promise<T>;
+  /** Like `update`, but read-only: changes `fn` makes are not kept. */
+  read<T>(keys: readonly EntityKey[], fn: (state: SyncState) => T): Promise<T>;
   getEntity(key: EntityKey): Promise<LocalEntity | undefined>;
   listEntities(type: EntityType): Promise<LocalEntity[]>;
 }
@@ -42,6 +44,11 @@ export class MemoryStore implements SyncStore {
     });
     this.tail = run.catch(() => undefined);
     return run;
+  }
+
+  async read<T>(keys: readonly EntityKey[], fn: (state: SyncState) => T): Promise<T> {
+    await this.tail;
+    return structuredClone(fn(this.load(keys)));
   }
 
   async getEntity(key: EntityKey): Promise<LocalEntity | undefined> {

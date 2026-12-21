@@ -59,7 +59,7 @@ export interface InflightBatch {
 export interface SyncMeta {
   clientId: string;
   nextSeq: number;
-  /** Lowered after a 413, raised again after each success. */
+  /** Halved after a 413, then raised by one after each successful batch. */
   batchLimit: number;
 }
 

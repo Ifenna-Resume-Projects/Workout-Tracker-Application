@@ -205,6 +205,10 @@ These belong in `client/sync-core/`, which must stay free of React so it can be 
 - Mutations for one `entity_id` are sent strictly in order.
 - Each mutation records the entity IDs it references (`depends_on`). It isn't sent until each
   of those is synced or earlier in the same batch.
+- **A mutation that goes back to the queue after the server answered it gets a new
+  `mutation_id`.** This happens, for example, after a `missing_reference` that waits for a
+  local create. The ledger keeps every answer, so resending a changed payload under the old
+  ID would be `REJECTED mutation_id_reused`.
 - **`base_version` is filled in when the batch is built,** from the entity's last known server
   version. This lets offline edits chain: after an update is `APPLIED` as version 4, the next
   queued update is sent with `base_version: 4`.
@@ -233,6 +237,8 @@ because the server may have applied it.
   `503`, `504`. After `401`, refresh the token, then retry the same way.
 - Don't retry unchanged on `400`, `413` (split it and use new keys) or `422`. Stop syncing and
   report a client bug.
+- After a `413`, the batch size limit is halved. It then grows by one after each successful
+  batch, so it settles just below what the server accepts.
 
 ### Backoff
 
