@@ -1,0 +1,436 @@
+openapi: 3.1.0
+info:
+  title: Workout Tracker sync API
+  version: 1.0.0
+  description: |
+    Push endpoint for offline-first clients. The rules behind each outcome are in
+    docs/sync-protocol.md, which wins if the two ever disagree.
+
+servers:
+  - url: /api/v1
+
+security:
+  - bearerAuth: []
+
+paths:
+  /sync/mutations:
+    post:
+      operationId: pushMutations
+      summary: Apply a batch of queued client mutations
+      description: |
+        Mutations are decided in array order, each in its own transaction. Results come back
+        in the same order. A batch can mix outcomes, so 200 does not mean every mutation applied.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushRequest"
+            examples:
+              createWorkout:
+                $ref: "#/components/examples/CreateWorkoutRequest"
+      responses:
+        "200":
+          description: Every mutation was decided. Check each result's status.
+          headers:
+            Idempotency-Key:
+              description: Echo of the request header.
+              schema: { type: string }
+            Idempotent-Replayed:
+              description: "`true` when this is a stored response to an earlier request with the same key."
+              schema: { type: string, enum: ["true"] }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushResponse"
+              examples:
+                mixed:
+                  $ref: "#/components/examples/MixedResponse"
+        "400":
+          description: |
+            Missing or malformed Idempotency-Key, invalid JSON, or an invalid mutation envelope
+            (ids, entity, op, base_version). Nothing was applied. Do not retry unchanged.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "401":
+          description: Missing or expired token. Re-authenticate, then retry with the same key and body.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "409":
+          description: |
+            A request with this key is still being processed. Retry the same key and body after
+            Retry-After seconds.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "413":
+          description: More than 100 mutations or a body over 1 MiB. Split the batch; use new keys.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: This key was already used with a different request body. Nothing was applied.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429":
+          description: Rate limited. Retry the same key and body after Retry-After seconds.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+        "503":
+          description: |
+            The database is unavailable, for example while it wakes from scale-to-zero. Some
+            mutations may already have applied; retrying the same key and body is safe.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Unique per batch. Reuse it only to retry the identical body. A UUID is recommended.
+        Kept by the server for 24 hours.
+      schema:
+        type: string
+        pattern: "^[!-~]{8,255}$"
+      example: 01938a2e-7c1f-7b3a-9d4e-5f6a7b8c9d0e
+
+  headers:
+    RetryAfter:
+      description: Seconds to wait before retrying.
+      schema: { type: integer, minimum: 1 }
+
+  schemas:
+    PushRequest:
+      type: object
+      additionalProperties: false
+      required: [client_id, mutations]
+      properties:
+        client_id:
+          type: string
+          format: uuid
+          description: Identifies the device install. Stays the same across app restarts.
+        mutations:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/Mutation" }
+
+    Mutation:
+      type: object
+      additionalProperties: false
+      required: [mutation_id, entity, op, entity_id, base_version, payload]
+      description: |
+        `create` has `base_version: null` and a payload. `update` has the version the client
+        edited and a full payload, which replaces the entity. `delete` has a version and
+        `payload: null`. The payload schema follows `entity`.
+      properties:
+        mutation_id:
+          type: string
+          format: uuid
+          description: Generated once when the change is queued. Never reused for other content.
+        entity:
+          type: string
+          enum: [exercise, routine, workout]
+        op:
+          type: string
+          enum: [create, update, delete]
+        entity_id:
+          type: string
+          format: uuid
+        base_version:
+          type: [integer, "null"]
+          minimum: 1
+        client_created_at:
+          type: string
+          format: date-time
+          description: When the change was made on the device. Informational only; never used to order or resolve.
+        payload:
+          oneOf:
+            - $ref: "#/components/schemas/ExercisePayload"
+            - $ref: "#/components/schemas/RoutinePayload"
+            - $ref: "#/components/schemas/WorkoutPayload"
+            - type: "null"
+
+    ExercisePayload:
+      type: object
+      additionalProperties: false
+      required: [name, exercise_type, equipment, primary_muscle]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        exercise_type:
+          type: string
+          enum: [weight_reps, reps_only, weighted_bodyweight, assisted_bodyweight,
+                 duration, weight_duration, distance_duration, weight_distance]
+        equipment:
+          type: string
+          enum: [none, barbell, dumbbell, kettlebell, machine, cable, plate, band, other]
+        primary_muscle:
+          type: string
+          enum: [chest, upper_back, lats, lower_back, shoulders, biceps, triceps, forearms,
+                 abdominals, quadriceps, hamstrings, glutes, calves, full_body, cardio, other]
+
+    RoutinePayload:
+      type: object
+      additionalProperties: false
+      required: [name, notes, exercises]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        notes: { type: string, maxLength: 5000 }
+        exercises:
+          type: array
+          maxItems: 100
+          description: In display order.
+          items:
+            type: object
+            additionalProperties: false
+            required: [exercise_id, superset_group, rest_seconds, notes, planned_sets]
+            properties:
+              exercise_id: { type: string, format: uuid }
+              superset_group: { type: [integer, "null"], minimum: 0, maximum: 99 }
+              rest_seconds: { type: [integer, "null"], minimum: 0, maximum: 3600 }
+              notes: { type: string, maxLength: 1000 }
+              planned_sets:
+                type: array
+                maxItems: 50
+                items: { $ref: "#/components/schemas/SetValues" }
+
+    WorkoutPayload:
+      type: object
+      additionalProperties: false
+      required: [name, notes, routine_id, performed_at, ended_at, time_zone, exercises]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        notes: { type: string, maxLength: 10000 }
+        routine_id: { type: [string, "null"], format: uuid }
+        performed_at:
+          type: string
+          format: date-time
+          description: Start time, with an offset.
+        ended_at:
+          type: string
+          format: date-time
+          description: At or after performed_at, and at most 24 hours later.
+        time_zone:
+          type: string
+          maxLength: 64
+          description: IANA name, such as Europe/London.
+        exercises:
+          type: array
+          maxItems: 100
+          description: In display order.
+          items:
+            type: object
+            additionalProperties: false
+            required: [exercise_id, superset_group, notes, sets]
+            properties:
+              exercise_id: { type: string, format: uuid }
+              superset_group: { type: [integer, "null"], minimum: 0, maximum: 99 }
+              notes: { type: string, maxLength: 1000 }
+              sets:
+                type: array
+                maxItems: 100
+                description: In display order.
+                items:
+                  allOf:
+                    - $ref: "#/components/schemas/SetValues"
+                    - type: object
+                      required: [id, rpe]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                          description: Generated by the client and kept across edits.
+                        rpe:
+                          type: [number, "null"]
+                          enum: [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, null]
+
+    SetValues:
+      type: object
+      description: |
+        Which values are required depends on the exercise's exercise_type. At least one is
+        always present.
+      required: [set_type, weight_kg, reps, duration_seconds, distance_m]
+      properties:
+        set_type:
+          type: string
+          enum: [normal, warmup, dropset, failure]
+        weight_kg: { type: [number, "null"], minimum: 0, maximum: 2000, description: "Up to 3 decimals." }
+        reps: { type: [integer, "null"], minimum: 0, maximum: 9999 }
+        duration_seconds: { type: [integer, "null"], minimum: 1, maximum: 86400 }
+        distance_m: { type: [number, "null"], minimum: 0, maximum: 1000000 }
+
+    PushResponse:
+      type: object
+      required: [results, server_time]
+      properties:
+        results:
+          type: array
+          description: One per mutation, in request order.
+          items: { $ref: "#/components/schemas/MutationResult" }
+        server_time:
+          type: string
+          format: date-time
+
+    MutationResult:
+      type: object
+      required: [mutation_id, status]
+      description: |
+        APPLIED and DUPLICATE carry entity_version, except for deleting an entity the server
+        never had. CONFLICT carries conflict. REJECTED carries error.
+      properties:
+        mutation_id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [APPLIED, DUPLICATE, CONFLICT, REJECTED]
+        entity_version:
+          type: integer
+          minimum: 1
+          description: The entity's version right after this mutation took effect. Use it as the next base_version.
+        conflict: { $ref: "#/components/schemas/Conflict" }
+        error: { $ref: "#/components/schemas/MutationError" }
+
+    Conflict:
+      type: object
+      required: [reason, server_version, server_entity]
+      properties:
+        reason:
+          type: string
+          enum: [version_mismatch, deleted, not_found, already_exists, duplicate_name, missing_reference]
+        server_version:
+          type: [integer, "null"]
+          description: Null when the server has no such entity.
+        server_entity:
+          oneOf:
+            - $ref: "#/components/schemas/EntityState"
+            - type: "null"
+        missing_ids:
+          type: array
+          items: { type: string, format: uuid }
+          description: For missing_reference, the ids the server could not find.
+
+    EntityState:
+      type: object
+      required: [id, version, deleted, updated_at, data]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        deleted: { type: boolean }
+        updated_at: { type: string, format: date-time }
+        data:
+          description: Same shape as the entity's payload. Null for a tombstone.
+          oneOf:
+            - $ref: "#/components/schemas/ExercisePayload"
+            - $ref: "#/components/schemas/RoutinePayload"
+            - $ref: "#/components/schemas/WorkoutPayload"
+            - type: "null"
+
+    MutationError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [invalid_payload, read_only, id_taken, mutation_id_reused]
+        message: { type: string }
+        path:
+          type: string
+          description: JSON Pointer into the mutation's payload, such as /exercises/2/sets/0/reps.
+
+    Problem:
+      type: object
+      description: RFC 9457 problem details.
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+
+  examples:
+    CreateWorkoutRequest:
+      value:
+        client_id: 6f1c2a90-1b7e-4c55-9d1e-2f0b8a7c3d11
+        mutations:
+          - mutation_id: 01938a2e-7c1f-7b3a-9d4e-000000000001
+            entity: exercise
+            op: create
+            entity_id: 4b0e7c2a-0d1f-4a8e-9c3b-5e6f7a8b9c01
+            base_version: null
+            client_created_at: "2026-12-20T18:01:00+00:00"
+            payload:
+              name: Landmine press
+              exercise_type: weight_reps
+              equipment: barbell
+              primary_muscle: shoulders
+          - mutation_id: 01938a2e-7c1f-7b3a-9d4e-000000000002
+            entity: workout
+            op: create
+            entity_id: 9a3c5e7f-1b2d-4f6a-8c0e-2a4c6e8f0b02
+            base_version: null
+            client_created_at: "2026-12-20T19:15:00+00:00"
+            payload:
+              name: Push day
+              notes: ""
+              routine_id: null
+              performed_at: "2026-12-20T18:00:00+00:00"
+              ended_at: "2026-12-20T19:12:00+00:00"
+              time_zone: Europe/London
+              exercises:
+                - exercise_id: 4b0e7c2a-0d1f-4a8e-9c3b-5e6f7a8b9c01
+                  superset_group: null
+                  notes: ""
+                  sets:
+                    - id: 7d9f1b3d-5f7a-4b9c-8e0a-2c4e6a8c0e03
+                      set_type: normal
+                      weight_kg: 40
+                      reps: 8
+                      duration_seconds: null
+                      distance_m: null
+                      rpe: 8
+    MixedResponse:
+      value:
+        server_time: "2026-12-20T19:15:03Z"
+        results:
+          - mutation_id: 01938a2e-7c1f-7b3a-9d4e-000000000001
+            status: DUPLICATE
+            entity_version: 1
+          - mutation_id: 01938a2e-7c1f-7b3a-9d4e-000000000002
+            status: APPLIED
+            entity_version: 1
+          - mutation_id: 01938a2e-7c1f-7b3a-9d4e-000000000003
+            status: CONFLICT
+            conflict:
+              reason: version_mismatch
+              server_version: 4
+              server_entity:
+                id: 2c4e6a8c-0e2a-4c6e-8a0c-2e4a6c8e0a04
+                version: 4
+                deleted: false
+                updated_at: "2026-12-19T07:30:00Z"
+                data:
+                  name: Pull
+                  notes: Edited on the tablet
+                  exercises: []
+          - mutation_id: 01938a2e-7c1f-7b3a-9d4e-000000000004
+            status: REJECTED
+            error:
+              code: invalid_payload
+              message: reps is required for a weight_reps exercise
+              path: /exercises/0/sets/1/reps

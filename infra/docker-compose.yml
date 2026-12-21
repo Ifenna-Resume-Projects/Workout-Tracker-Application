@@ -1,0 +1,22 @@
+# Local Postgres for development, integration tests and perf runs.
+# Neon's default is Postgres 17, so match it. V1 needs 15 or later.
+name: workout-tracker-dev
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: workouts
+      POSTGRES_USER: workouts
+      POSTGRES_PASSWORD: workouts
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "workouts", "-d", "workouts"]
+      interval: 2s
+      retries: 15
+
+volumes:
+  pgdata:
