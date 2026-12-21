@@ -75,9 +75,11 @@ export class AppData {
     void this.refreshCatalog();
   }
 
-  close(): void {
+  /** Stops syncing, lets a sync already running finish, then closes the database. */
+  async close(): Promise<void> {
     this.auto?.stop();
     for (const cleanup of this.cleanups) cleanup();
+    await this.engine.whenIdle();
     this.store.close();
   }
 

@@ -1,22 +1,41 @@
 import { formatDuration, setCount, volumeKg } from "../domain";
-import { useLive } from "../data/hooks";
+import { loadDraft, newDraft, saveDraft } from "../data/drafts";
+import { useAppData, useLive } from "../data/hooks";
+import { navigate } from "../router";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 
 /** Workouts, newest first. */
 export function HistoryScreen() {
+  const data = useAppData();
   const workouts = useLive((d) => d.workouts());
+  const draft = loadDraft(data.user.userId);
+
+  function start() {
+    if (draft === null) saveDraft(data.user.userId, newDraft());
+    navigate("/log");
+  }
   const exercises = useLive((d) => d.exercises());
 
   if (workouts === undefined) return <p className="muted">Loading…</p>;
   return (
     <section className="stack">
-      <h1>History</h1>
+      <div className="row between">
+        <h1>History</h1>
+        <button className="primary" type="button" onClick={start}>
+          {draft ? "Resume workout" : "Start workout"}
+        </button>
+      </div>
+      {draft ? (
+        <a className="card resume" href="#/log">
+          <strong>{draft.data.name}</strong> is in progress · {draft.data.exercises.length} exercises. Tap to continue.
+        </a>
+      ) : null}
       {workouts.length === 0 ? (
         <div className="card empty">
           <p>No workouts yet.</p>
-          <p className="muted">Workouts you log on any device appear here.</p>
+          <p className="muted">Start one and log your sets. It works without a connection.</p>
         </div>
       ) : (
         <ul className="list">
