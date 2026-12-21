@@ -11,6 +11,9 @@ device with no connection needed, and sync to the server when one is available.
 
 **Status: Phases 1–5 done; phase 6 is ready to deploy.** [docs/deploy.md](docs/deploy.md) has the steps.
 
+- **Run it or deploy it:** [docs/getting-started.md](docs/getting-started.md). It covers running locally, and every value Neon, Render and Cloudflare need, with where to find it.
+- **How it works:** [docs/architecture.md](docs/architecture.md). It explains the design decisions and follows each feature through the code, file by file.
+
 ## Layout
 
 ```
