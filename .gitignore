@@ -1,0 +1,17 @@
+# Java
+backend/build/
+backend/.gradle/
+*.class
+
+# Node
+node_modules/
+dist/
+coverage/
+
+# Local environment and editors
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+.DS_Store
