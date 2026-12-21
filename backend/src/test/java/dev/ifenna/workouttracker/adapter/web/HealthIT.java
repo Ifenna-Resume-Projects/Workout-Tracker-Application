@@ -21,8 +21,11 @@ class HealthIT extends IntegrationTest {
 
     @Test
     void appliesMigrationsAtStartup() {
-        var version = jdbc.sql("SELECT max(version) FROM flyway_schema_history WHERE success")
-                .query(String.class).single();
-        assertThat(version).isEqualTo("1");
+        var failed = jdbc.sql("SELECT count(*) FROM flyway_schema_history WHERE NOT success")
+                .query(Long.class).single();
+        var applied = jdbc.sql("SELECT count(*) FROM flyway_schema_history WHERE version IS NOT NULL")
+                .query(Long.class).single();
+        assertThat(failed).isZero();
+        assertThat(applied).isPositive();
     }
 }

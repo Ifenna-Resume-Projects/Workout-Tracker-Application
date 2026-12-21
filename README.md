@@ -88,6 +88,28 @@ curl localhost:8080/api/v1/health
 | `PORT` | `8080` | Render sets this |
 | `DATABASE_URL` | `jdbc:postgresql://127.0.0.1:55432/workouts` | JDBC form. For Neon use the direct endpoint, not `-pooler`, with `?sslmode=require` |
 | `DATABASE_USERNAME`, `DATABASE_PASSWORD` | `workouts` | |
+| `JWT_SECRET` | none; required | Base64 of at least 32 random bytes: `openssl rand -base64 32` |
+| `ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated web origins allowed by CORS |
+
+## Authentication
+
+| Request | Body | Returns |
+|---|---|---|
+| `POST /api/v1/auth/register` | `{email, password, display_name}` | `201` with tokens |
+| `POST /api/v1/auth/login` | `{email, password}` | Tokens |
+| `POST /api/v1/auth/refresh` | `{refresh_token}` | New tokens; the old refresh token stops working |
+| `POST /api/v1/auth/logout` | `{refresh_token}` | `204`; ends that login on every device using it |
+| `GET /api/v1/me` | | The current user |
+
+Tokens look like `{user_id, token_type: "Bearer", access_token, expires_in, refresh_token, refresh_expires_in}`.
+Access tokens last 15 minutes and refresh tokens 60 days. Send `Authorization: Bearer <access_token>`.
+
+- Each refresh token works once. Presenting a used one again means it was copied, so every
+  token from that login is revoked. **Clients must never refresh twice at once**; sync-core
+  will serialize refreshes across tabs with the Web Locks API.
+- Passwords are hashed with Argon2id. Only SHA-256 hashes of refresh tokens are stored.
+- Errors use RFC 9457 problem details (`application/problem+json`).
+- Not yet: rate limiting on login, email verification, password reset.
 
 ## Roadmap
 
