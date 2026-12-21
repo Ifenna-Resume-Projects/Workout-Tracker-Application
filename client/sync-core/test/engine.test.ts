@@ -298,3 +298,16 @@ describe("SyncEngine pull", () => {
     expect(tokens.refreshes).toBe(1);
   });
 });
+
+describe("defaultLocks", () => {
+  it("falls back to in-tab locks when navigator.locks is null", async () => {
+    const { defaultLocks } = await import("../src/index.js");
+    const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+    Object.defineProperty(globalThis, "navigator", { value: { locks: null }, configurable: true });
+    try {
+      expect(await defaultLocks().run("x", { ifAvailable: false }, async () => 42)).toBe(42);
+    } finally {
+      if (original) Object.defineProperty(globalThis, "navigator", original);
+    }
+  });
+});

@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import type { WorkoutPayload } from "@workout-tracker/sync-core";
+import { blankSet, formatDuration, humanize, validateExercise, validateWorkout, volumeKg } from "../src/domain";
+
+const EX = "e1";
+function workout(sets: Partial<WorkoutPayload["exercises"][number]["sets"][number]>[]): WorkoutPayload {
+  return {
+    name: "Push",
+    notes: "",
+    routine_id: null,
+    performed_at: "2026-12-20T10:00:00Z",
+    ended_at: "2026-12-20T11:00:00Z",
+    time_zone: "UTC",
+    exercises: [
+      {
+        exercise_id: EX,
+        superset_group: null,
+        notes: "",
+        sets: sets.map((s, i) => ({ ...blankSet("weight_reps", `s${i}`), ...s })),
+      },
+    ],
+  };
+}
+
+describe("validateWorkout", () => {
+  const types = () => "weight_reps" as const;
+
+  it("accepts a valid workout", () => {
+    expect(validateWorkout(workout([{ weight_kg: 100, reps: 5, rpe: 8.5 }]), types)).toEqual({});
+  });
+
+  it("requires the fields the exercise type records, like the server", () => {
+    expect(validateWorkout(workout([{ weight_kg: null, reps: 5 }]), types)).toEqual({ "/exercises/0/sets/0/weight_kg": "Required" });
+  });
+
+  it("checks ranges, decimals and RPE steps", () => {
+    const errors = validateWorkout(workout([{ weight_kg: 2001, reps: 1.5, rpe: 8.2 }]), types);
+    expect(errors).toEqual({
+      "/exercises/0/sets/0/weight_kg": "Must be from 0 to 2000",
+      "/exercises/0/sets/0/reps": "Must be a whole number",
+      "/exercises/0/sets/0/rpe": "RPE is 6 to 10 in steps of 0.5",
+    });
+    expect(validateWorkout(workout([{ weight_kg: 100.1234, reps: 5 }]), types)).toEqual({
+      "/exercises/0/sets/0/weight_kg": "At most 3 decimal places",
+    });
+  });
+
+  it("checks the name and times", () => {
+    const bad = { ...workout([]), name: " ", ended_at: "2026-12-20T09:00:00Z" };
+    expect(validateWorkout(bad, types)).toMatchObject({ "/name": expect.any(String), "/ended_at": "Must not be before the start" });
+    const long = { ...workout([]), ended_at: "2026-12-21T10:00:01Z" };
+    expect(validateWorkout(long, types)).toEqual({ "/ended_at": "Must be within 24 hours of the start" });
+  });
+});
+
+describe("helpers", () => {
+  it("validates exercise names", () => {
+    expect(validateExercise({ name: "", exercise_type: "reps_only", equipment: "none", primary_muscle: "chest" })).toEqual({ "/name": "Name is required" });
+  });
+
+  it("totals volume over working sets", () => {
+    expect(volumeKg(workout([{ weight_kg: 100, reps: 5 }, { weight_kg: 60, reps: 10, set_type: "warmup" }, { weight_kg: 102.5, reps: 3 }]))).toBe(807.5);
+  });
+
+  it("formats durations", () => {
+    expect(formatDuration(3725)).toBe("1h 2m");
+    expect(formatDuration(95)).toBe("1m 35s");
+    expect(formatDuration(1500)).toBe("25m");
+    expect(formatDuration(42)).toBe("42s");
+  });
+
+  it("copies only the fields the new type records", () => {
+    const set = blankSet("duration", "x", { set_type: "normal", weight_kg: 50, reps: 5, duration_seconds: 60, distance_m: null });
+    expect(set).toMatchObject({ weight_kg: null, reps: null, duration_seconds: 60 });
+    expect(humanize("upper_back")).toBe("Upper back");
+  });
+});

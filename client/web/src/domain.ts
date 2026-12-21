@@ -1,0 +1,155 @@
+import type { ExercisePayload, ExerciseType, SetValues, WorkoutPayload, WorkoutSet } from "@workout-tracker/sync-core";
+
+// Mirrors the server's rules (backend domain/*), so mistakes show up while typing rather than
+// as a rejected sync later. The server still decides.
+
+export type SetField = "weight_kg" | "reps" | "duration_seconds" | "distance_m";
+
+export const SET_FIELDS: Record<ExerciseType, SetField[]> = {
+  weight_reps: ["weight_kg", "reps"],
+  reps_only: ["reps"],
+  weighted_bodyweight: ["weight_kg", "reps"],
+  assisted_bodyweight: ["weight_kg", "reps"],
+  duration: ["duration_seconds"],
+  weight_duration: ["weight_kg", "duration_seconds"],
+  distance_duration: ["distance_m", "duration_seconds"],
+  weight_distance: ["weight_kg", "distance_m"],
+};
+
+export const EXERCISE_TYPES: { value: ExerciseType; label: string }[] = [
+  { value: "weight_reps", label: "Weight and reps" },
+  { value: "reps_only", label: "Reps only" },
+  { value: "weighted_bodyweight", label: "Bodyweight plus weight" },
+  { value: "assisted_bodyweight", label: "Assisted bodyweight" },
+  { value: "duration", label: "Duration" },
+  { value: "weight_duration", label: "Weight and duration" },
+  { value: "distance_duration", label: "Distance and duration" },
+  { value: "weight_distance", label: "Weight and distance" },
+];
+
+export const EQUIPMENT = ["none", "barbell", "dumbbell", "kettlebell", "machine", "cable", "plate", "band", "other"] as const;
+
+export const MUSCLES = [
+  "chest", "upper_back", "lats", "lower_back", "shoulders", "biceps", "triceps", "forearms",
+  "abdominals", "quadriceps", "hamstrings", "glutes", "calves", "full_body", "cardio", "other",
+] as const;
+
+export const FIELD_LABELS: Record<SetField, string> = {
+  weight_kg: "kg",
+  reps: "Reps",
+  duration_seconds: "Time",
+  distance_m: "Metres",
+};
+
+export function weightLabel(type: ExerciseType): string {
+  if (type === "weighted_bodyweight") return "+kg";
+  if (type === "assisted_bodyweight") return "−kg";
+  return "kg";
+}
+
+/** "upper_back" → "Upper back". */
+export function humanize(value: string): string {
+  const text = value.replace(/_/g, " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export type Errors = Record<string, string>;
+
+function decimals(value: number): number {
+  const text = String(value);
+  const dot = text.indexOf(".");
+  return dot === -1 ? 0 : text.length - dot - 1;
+}
+
+function checkRange(errors: Errors, path: string, value: number | null, min: number, max: number, scale = 0): void {
+  if (value === null) return;
+  if (!Number.isFinite(value) || value < min || value > max) errors[path] = `Must be from ${min} to ${max}`;
+  else if (decimals(value) > scale) errors[path] = scale === 0 ? "Must be a whole number" : `At most ${scale} decimal places`;
+}
+
+function checkText(errors: Errors, path: string, value: string, min: number, max: number, what: string): void {
+  const length = [...value].length;
+  if (value.trim() !== value) errors[path] = `${what} can't start or end with a space`;
+  else if (length < min) errors[path] = `${what} is required`;
+  else if (length > max) errors[path] = `${what} must be at most ${max} characters`;
+}
+
+export function validateSetValues(errors: Errors, path: string, values: SetValues, type: ExerciseType | undefined): void {
+  checkRange(errors, `${path}/weight_kg`, values.weight_kg, 0, 2000, 3);
+  checkRange(errors, `${path}/reps`, values.reps, 1, 9999);
+  checkRange(errors, `${path}/duration_seconds`, values.duration_seconds, 1, 86400);
+  checkRange(errors, `${path}/distance_m`, values.distance_m, 0, 1_000_000, 2);
+  if (type === undefined) return;
+  for (const field of SET_FIELDS[type]) {
+    if (values[field] === null && errors[`${path}/${field}`] === undefined) errors[`${path}/${field}`] = "Required";
+  }
+}
+
+export function validateExercise(data: ExercisePayload): Errors {
+  const errors: Errors = {};
+  checkText(errors, "/name", data.name, 1, 100, "Name");
+  return errors;
+}
+
+const RPE = new Set([6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10]);
+
+export function validateWorkout(data: WorkoutPayload, types: (exerciseId: string) => ExerciseType | undefined): Errors {
+  const errors: Errors = {};
+  checkText(errors, "/name", data.name, 1, 200, "Name");
+  if ([...data.notes].length > 10_000) errors["/notes"] = "Notes must be at most 10000 characters";
+  const start = Date.parse(data.performed_at);
+  const end = Date.parse(data.ended_at);
+  if (Number.isNaN(start)) errors["/performed_at"] = "Pick a start time";
+  if (Number.isNaN(end)) errors["/ended_at"] = "Pick an end time";
+  else if (end < start) errors["/ended_at"] = "Must not be before the start";
+  else if (end - start > 24 * 3600_000) errors["/ended_at"] = "Must be within 24 hours of the start";
+  if (data.exercises.length > 100) errors["/exercises"] = "At most 100 exercises";
+  data.exercises.forEach((exercise, e) => {
+    if (exercise.sets.length > 100) errors[`/exercises/${e}/sets`] = "At most 100 sets";
+    exercise.sets.forEach((set: WorkoutSet, s) => {
+      const path = `/exercises/${e}/sets/${s}`;
+      validateSetValues(errors, path, set, types(exercise.exercise_id));
+      if (set.rpe !== null && !RPE.has(set.rpe)) errors[`${path}/rpe`] = "RPE is 6 to 10 in steps of 0.5";
+    });
+  });
+  return errors;
+}
+
+/** Total kg moved: weight × reps over working sets that record both. */
+export function volumeKg(workout: WorkoutPayload): number {
+  let total = 0;
+  for (const exercise of workout.exercises) {
+    for (const set of exercise.sets) {
+      if (set.set_type !== "warmup" && set.weight_kg !== null && set.reps !== null) total += set.weight_kg * set.reps;
+    }
+  }
+  return Math.round(total * 10) / 10;
+}
+
+export function setCount(workout: WorkoutPayload): number {
+  return workout.exercises.reduce((n, e) => n + e.sets.length, 0);
+}
+
+/** 3725 → "1h 2m"; 95 → "1m 35s". */
+export function formatDuration(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = Math.floor(seconds % 60);
+  if (h > 0) return `${h}h ${m}m`;
+  if (m > 0) return s > 0 && m < 10 ? `${m}m ${s}s` : `${m}m`;
+  return `${s}s`;
+}
+
+export function blankSet(type: ExerciseType, id: string, from?: SetValues): WorkoutSet {
+  const fields = SET_FIELDS[type];
+  const pick = (field: SetField) => (fields.includes(field) ? (from?.[field] ?? null) : null);
+  return {
+    id,
+    set_type: from?.set_type ?? "normal",
+    weight_kg: pick("weight_kg"),
+    reps: pick("reps"),
+    duration_seconds: pick("duration_seconds"),
+    distance_m: pick("distance_m"),
+    rpe: null,
+  };
+}

@@ -31,8 +31,8 @@ backend/                              Spring Boot service (Gradle)
 
 client/                               npm workspaces (Node 20 or later)
   sync-core/                          Framework-free TypeScript: IndexedDB mutation queue,
-                                      backoff, conflict states. Tested without React.
-  web/                                React app (Vite); uses sync-core
+                                      backoff, conflict states, pull. Tested without React.
+  web/                                React app (Vite); uses sync-core from source
 
 infra/
   docker-compose.yml                  Local Postgres matching Neon
@@ -80,6 +80,23 @@ docker run --rm --network host \
 ```
 
 Postgres listens on port 55432, to stay clear of any local install.
+
+## Web client
+
+```bash
+cd client
+npm ci
+npm run dev        # http://localhost:5173, proxying /api to the backend on localhost:8080
+```
+
+`client/web` is React 19 and Vite, with no router or state library: a hash router in
+`src/router.ts` (it works on any static host) and `AppData` (`src/data/app-data.ts`), which
+wraps sync-core for the screens. Each user gets their own IndexedDB database. Set
+`VITE_API_URL` at build time when the API is on another origin, and list the site's origin in
+the backend's `ALLOWED_ORIGINS`.
+
+So far: sign up and sign in, history, the exercise library (built-in and custom), and a sync
+status pill. Logging workouts comes next.
 
 ## Client sync core
 
