@@ -34,6 +34,7 @@ public final class AuthService {
     private final Clock clock;
     private final Duration refreshTokenLifetime;
     private final AuthLimits limits;
+    private final AccountSetup setup;
 
     public AuthService(
             UserStore users,
@@ -43,7 +44,8 @@ public final class AuthService {
             TransactionRunner transactions,
             Clock clock,
             Duration refreshTokenLifetime,
-            AuthLimits limits) {
+            AuthLimits limits,
+            AccountSetup setup) {
         this.users = users;
         this.refreshTokens = refreshTokens;
         this.hasher = hasher;
@@ -52,9 +54,10 @@ public final class AuthService {
         this.clock = clock;
         this.refreshTokenLifetime = refreshTokenLifetime;
         this.limits = limits;
+        this.setup = setup;
     }
 
-    /** Creates an account and logs it in. */
+    /** Creates an account, prepares it (the starter routines), and logs it in. */
     public AuthTokens register(String email, String password, String displayName) {
         Registration registration = Registration.of(email, password, displayName);
         // After validation, so mistakes in the form don't use up the service-wide allowance.
@@ -66,6 +69,7 @@ public final class AuthService {
         return transactions.inTransaction(() -> {
             UUID userId = users.insert(registration.email(), hash, registration.displayName())
                     .orElseThrow(EmailTakenException::new);
+            setup.prepare(userId);
             return startFamily(userId);
         });
     }
