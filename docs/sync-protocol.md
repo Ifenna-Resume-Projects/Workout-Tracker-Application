@@ -35,7 +35,9 @@ every applied change, including a delete. A mutation names the version it was ba
 row stays, so other devices can learn of the deletion and so an older offline edit is detected
 as a conflict instead of recreating the entity.
 
-**Built-in exercises** have no owner. Clients can't create, change or delete them.
+**Built-in exercises** have no owner. Clients can't create, change or delete them. They come
+from `GET /api/v1/catalog/exercises`, not the change feed. Their IDs are fixed by migration
+`V3__builtin_exercise_catalog.sql`, so they are the same on every server.
 
 ## The endpoint
 

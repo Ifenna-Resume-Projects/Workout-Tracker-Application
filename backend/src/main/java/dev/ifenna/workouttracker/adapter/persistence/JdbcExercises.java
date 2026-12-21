@@ -44,6 +44,11 @@ class JdbcExercises implements SyncPorts.Exercises {
     }
 
     @Override
+    public java.util.List<Stored<ExerciseData>> builtIns() {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM exercises WHERE user_id IS NULL ORDER BY lower(name) COLLATE \"C\", id").query(JdbcExercises::row).list();
+    }
+
+    @Override
     public Optional<Stored<ExerciseData>> findLiveByName(UUID userId, String name) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM exercises WHERE user_id = ? AND lower(name) = lower(?) AND deleted_at IS NULL")
                 .params(userId, name).query(JdbcExercises::row).optional();
