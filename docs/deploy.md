@@ -12,12 +12,13 @@ API needs the database URL, and the API's CORS setting needs the web app's addre
 ## 1. Database: Neon
 
 1. Create a project. Pick **AWS US East 2 (Ohio)**, next to Render's Ohio region, and
-   Postgres 17. Name the database `workouts`.
+   Postgres 17. Use the default database (`neondb`) or create `workouts`; the JDBC URL
+   names whichever you pick.
 2. In **Connect**, turn **Connection pooling off** and copy the parts of the direct
    connection string: host, role and password. The API keeps its own small pool, and Flyway
    needs a session-level connection, which the pooler doesn't give.
 3. Write the host in JDBC form for later:
-   `jdbc:postgresql://<host>/workouts?sslmode=require`
+   `jdbc:postgresql://<host>/<database>?sslmode=require`
 
 The schema is created by the API on its first start (Flyway). Neon suspends the database
 after 5 minutes without queries; the next query wakes it in about a second. If waking takes
