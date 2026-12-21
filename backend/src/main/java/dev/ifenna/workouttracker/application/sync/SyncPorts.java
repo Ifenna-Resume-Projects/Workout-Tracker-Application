@@ -1,0 +1,86 @@
+package dev.ifenna.workouttracker.application.sync;
+
+import dev.ifenna.workouttracker.domain.exercise.ExerciseData;
+import dev.ifenna.workouttracker.domain.exercise.ExerciseType;
+import dev.ifenna.workouttracker.domain.records.LoggedSet;
+import dev.ifenna.workouttracker.domain.records.PersonalRecord;
+import dev.ifenna.workouttracker.domain.routine.RoutineData;
+import dev.ifenna.workouttracker.domain.sync.MutationResult;
+import dev.ifenna.workouttracker.domain.workout.WorkoutData;
+import java.util.Collection;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+/** What the sync use case needs from storage. All calls run inside the caller's transaction. */
+public final class SyncPorts {
+
+    private SyncPorts() {}
+
+    public interface Users {
+
+        /**
+         * Locks the user's row until the transaction ends. Serializes all of one user's sync
+         * writes, so version checks can't race and change_seq commits in order.
+         *
+         * @return false if the user no longer exists
+         */
+        boolean lock(UUID userId);
+
+        /** The next value of the user's change counter, for the aggregate being written. */
+        long nextChangeSeq(UUID userId);
+    }
+
+    public interface Ledger {
+
+        Optional<Entry> find(UUID userId, UUID mutationId);
+
+        void record(UUID userId, UUID clientId, Mutation mutation, MutationResult result);
+
+        record Entry(byte[] payloadHash, MutationResult result) {}
+    }
+
+    /** Shared by the three aggregate stores. Writes clear deleted_at. */
+    public interface AggregateStore<T extends dev.ifenna.workouttracker.domain.sync.EntityData> {
+
+        Optional<Stored<T>> find(UUID id);
+
+        void insert(UUID userId, UUID id, T data, long changeSeq);
+
+        void replace(UUID id, T data, int newVersion, long changeSeq);
+
+        /** Marks it deleted and removes its child rows. */
+        void delete(UUID id, int newVersion, long changeSeq);
+    }
+
+    public interface Exercises extends AggregateStore<ExerciseData> {
+
+        /** The user's live exercise with this name, ignoring case. */
+        Optional<Stored<ExerciseData>> findLiveByName(UUID userId, String name);
+
+        /** Whether any workout has sets of it. */
+        boolean hasHistory(UUID exerciseId);
+
+        /** Types of the given exercises that are built-in or the user's own, deleted or not. */
+        Map<UUID, ExerciseType> findUsable(UUID userId, Collection<UUID> ids);
+    }
+
+    public interface Routines extends AggregateStore<RoutineData> {}
+
+    public interface Workouts extends AggregateStore<WorkoutData> {
+
+        /** The given set ids that belong to some other workout. */
+        Set<UUID> setIdsUsedElsewhere(Collection<UUID> setIds, UUID workoutId);
+    }
+
+    public interface Records {
+
+        /** Every logged set of the exercise by this user, in any workout. */
+        java.util.List<LoggedSet> history(UUID userId, UUID exerciseId);
+
+        void replace(UUID userId, UUID exerciseId, Collection<PersonalRecord> records);
+    }
+
+    public record Stores(Users users, Ledger ledger, Exercises exercises, Routines routines, Workouts workouts, Records records) {}
+}

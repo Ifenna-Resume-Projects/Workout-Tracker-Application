@@ -35,7 +35,12 @@ dependencies {
 }
 
 tasks.withType<JavaCompile> {
-    options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror", "-parameters"))
+    options.compilerArgs.addAll(listOf("-Xlint:all", "-parameters"))
+}
+
+// Warnings fail the build for production code. Tests may use generic varargs helpers.
+tasks.compileJava {
+    options.compilerArgs.add("-Werror")
 }
 
 tasks.test {

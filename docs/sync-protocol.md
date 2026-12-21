@@ -152,9 +152,16 @@ Rules that apply on top of the table:
   hasn't arrived yet. sync-core prevents this by ordering (below).
 - **Exercise names** are unique per user, ignoring case. Two devices creating "Squat" offline
   gives the second `CONFLICT duplicate_name` with the existing exercise as `server_entity`.
+- **An exercise's type is fixed once it has logged sets**, because old sets would no longer
+  match it. Changing it is `REJECTED invalid_payload` at `/exercise_type`.
+- **Set IDs are global.** A set ID already used by another workout is `REJECTED id_taken`, with
+  the set's path. Clients must generate a new UUID for every new set, including copies.
+- **Payloads are strict.** An unknown field is `REJECTED invalid_payload`, so a typo is caught
+  rather than silently dropped. A missing nullable field counts as `null`.
 - **Personal records** are derived on the server inside the same transaction. Clients never
   send them, so they can't conflict.
-- `client_created_at` is stored for support only. It never changes an outcome.
+- `client_created_at` is checked for format and otherwise ignored. It never changes an outcome.
+- Times in responses are UTC, such as `2026-12-20T17:00:00Z`, whatever offset the client sent.
 
 ## Idempotency: two layers
 

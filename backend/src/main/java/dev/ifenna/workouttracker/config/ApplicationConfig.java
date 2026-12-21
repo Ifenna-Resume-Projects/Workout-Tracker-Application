@@ -7,12 +7,17 @@ import dev.ifenna.workouttracker.application.auth.PasswordHasher;
 import dev.ifenna.workouttracker.application.auth.RefreshTokenStore;
 import dev.ifenna.workouttracker.application.auth.UserStore;
 import dev.ifenna.workouttracker.application.common.TransactionRunner;
+import dev.ifenna.workouttracker.application.sync.IdempotentRequests;
+import dev.ifenna.workouttracker.application.sync.SyncPorts;
+import dev.ifenna.workouttracker.application.sync.SyncService;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /** Creates the framework-free use cases as Spring beans. The only place they meet Spring. */
 @Configuration
+@EnableScheduling
 class ApplicationConfig {
 
     @Bean
@@ -31,5 +36,22 @@ class ApplicationConfig {
             AuthProperties properties) {
         return new AuthService(
                 users, refreshTokens, hasher, accessTokens, transactions, clock, properties.refreshTokenLifetime());
+    }
+
+    @Bean
+    SyncService syncService(
+            SyncPorts.Users users,
+            SyncPorts.Ledger ledger,
+            SyncPorts.Exercises exercises,
+            SyncPorts.Routines routines,
+            SyncPorts.Workouts workouts,
+            SyncPorts.Records records,
+            TransactionRunner transactions) {
+        return new SyncService(new SyncPorts.Stores(users, ledger, exercises, routines, workouts, records), transactions);
+    }
+
+    @Bean
+    IdempotentRequests idempotentRequests(IdempotentRequests.Store store, Clock clock) {
+        return new IdempotentRequests(store, clock);
     }
 }
