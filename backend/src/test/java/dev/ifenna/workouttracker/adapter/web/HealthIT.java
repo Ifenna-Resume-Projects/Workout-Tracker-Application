@@ -20,6 +20,13 @@ class HealthIT extends IntegrationTest {
     }
 
     @Test
+    void alsoAnswersRendersDefaultPath() {
+        var response = http().get("/healthz");
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo("{\"status\":\"ok\"}");
+    }
+
+    @Test
     void appliesMigrationsAtStartup() {
         var failed = jdbc.sql("SELECT count(*) FROM flyway_schema_history WHERE NOT success")
                 .query(Long.class).single();

@@ -188,6 +188,27 @@ If the deploy fails, open the service's **Logs**. A database error means one of 
 database values is wrong: fix it under the service → **Environment** and save, which
 redeploys.
 
+If the log reaches `Started WorkoutTrackerApplication` and then says **Timed Out**, the API
+is running but Render's health check isn't passing. Open the service → **Settings** →
+**Health Check Path** and set it to `/api/v1/health`, then **Manual Deploy** → **Deploy
+latest commit**. This happens when the service was made with **New** → **Web Service**
+instead of the Blueprint: Render then fills in `/healthz`, which older builds of the API
+answered with 401. Builds from 21 December 2026 on answer `/healthz` too.
+
+If you made the service by hand, also check these settings, which the Blueprint would have
+set for you:
+
+| Setting | Value |
+|---|---|
+| Language / Runtime | Docker |
+| Root Directory | empty |
+| Dockerfile Path | `./backend/Dockerfile` |
+| Docker Build Context Directory | `./backend` |
+| Instance Type | Free |
+| `JWT_SECRET` | The output of `openssl rand -base64 32`, run on your machine |
+| `CLIENT_IP_HEADER` | `X-Forwarded-For` |
+| `TRUSTED_PROXY_HOPS` | `1` |
+
 The free service sleeps after 15 minutes without requests, and the next request wakes it in
 about 30 seconds. The web app keeps working offline meanwhile and syncs once the API
 answers.
