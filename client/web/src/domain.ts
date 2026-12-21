@@ -107,24 +107,33 @@ export function validateRoutine(data: RoutinePayload): Errors {
   return errors;
 }
 
-/** A set with nothing filled in for its exercise type: planned but not done. */
-export function isBlankSet(set: SetValues, type: ExerciseType | undefined): boolean {
-  return SET_FIELDS[type ?? "weight_reps"].every((f) => set[f] === null);
+/** Rest after a set when the routine doesn't say: 90 seconds. */
+export const DEFAULT_REST_SECONDS = 90;
+
+/**
+ * A set as it is when ticked done: open values are taken from the same set last time (what the
+ * placeholders show), and an open extra or assisting weight on a bodyweight exercise is 0 kg.
+ */
+export function fillForDone(set: WorkoutSet, type: ExerciseType, previous?: SetValues): WorkoutSet {
+  const filled = { ...set };
+  for (const field of SET_FIELDS[type]) {
+    if (filled[field] === null && previous !== undefined) filled[field] = previous[field];
+  }
+  if (filled.weight_kg === null && (type === "weighted_bodyweight" || type === "assisted_bodyweight")) filled.weight_kg = 0;
+  return filled;
 }
 
-/** The workout as it will be saved: blank sets dropped, then exercises left with none. */
-export function withoutBlankSets(
-  workout: WorkoutPayload,
-  types: (exerciseId: string) => ExerciseType | undefined,
-): { workout: WorkoutPayload; blankSets: number; emptyExercises: number } {
-  let blankSets = 0;
-  const exercises = workout.exercises.map((exercise) => {
-    const sets = exercise.sets.filter((set) => !isBlankSet(set, types(exercise.exercise_id)));
-    blankSets += exercise.sets.length - sets.length;
-    return { ...exercise, sets };
-  });
-  const kept = exercises.filter((e) => e.sets.length > 0);
-  return { workout: { ...workout, exercises: kept }, blankSets, emptyExercises: exercises.length - kept.length };
+/** The workout as Finish saves it: only the sets ticked done, then exercises left with none. */
+export function onlyDoneSets(workout: WorkoutPayload, done: ReadonlySet<string>): { workout: WorkoutPayload; skipped: number } {
+  let skipped = 0;
+  const exercises = workout.exercises
+    .map((exercise) => {
+      const sets = exercise.sets.filter((set) => done.has(set.id));
+      skipped += exercise.sets.length - sets.length;
+      return { ...exercise, sets };
+    })
+    .filter((e) => e.sets.length > 0);
+  return { workout: { ...workout, exercises }, skipped };
 }
 
 /** Set types in the order a tap on the set number cycles through them. */

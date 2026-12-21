@@ -381,8 +381,11 @@ The server checks that each set has the fields its type requires.
 | 4. The editor: exercises, sets laid out by type, set types (warm-up, drop set, to failure) | [`WorkoutEditor.tsx`](../client/web/src/screens/WorkoutEditor.tsx), `SET_TYPES` in `domain.ts` |
 | 5. "Previous" values: the same exercise's sets from the most recent other workout; a new set starts from last time's set at that position | `WorkoutEditor`: `previous` |
 | 6. Number and time inputs that accept "1:30" and decimal commas, and tidy up on blur | [`web/ui/NumberInput.tsx`](../client/web/src/ui/NumberInput.tsx): `parseClock`, `formatClock` |
-| 7. Finish: blank sets are dropped (after a confirm), the rest are validated as shown on screen, then saved | `LogWorkout.finish` → `withoutBlankSets`, `validateWorkout` → `AppData.saveWorkout` (section 4.2) |
-| 8. Editing a past workout, including its start and end times (within 24 h) | [`EditWorkout.tsx`](../client/web/src/screens/EditWorkout.tsx) |
+| 7. Tick ✓ on a set when it's done: open values are filled from last time (an open bodyweight extra is 0 kg), the set is checked, and if it passes it's marked done | `WorkoutEditor` → `fillForDone` in `domain.ts` → `LogWorkout.toggleDone`, `validateSetValues` |
+| 8. Ticking starts the rest timer: the routine's rest for that exercise, otherwise 90 s. The end time is kept in the draft, so a reload keeps it; −15, +15 and Skip adjust it | `LogWorkout.toggleDone`, `adjustRest`, `skipRest`; `Draft.rest` and `Draft.timer` in `drafts.ts` |
+| 9. A beep at the end, scheduled on the audio clock at the tap, because iOS only starts audio from a tap; a vibration where supported (not iOS) | [`web/ui/rest-alarm.ts`](../client/web/src/ui/rest-alarm.ts) |
+| 10. Finish: only ticked sets are saved (sets not ticked are left out after a confirm); they're validated as shown on screen, then saved | `LogWorkout.finish` → `onlyDoneSets`, `validateWorkout` → `AppData.saveWorkout` (section 4.2) |
+| 11. Editing a past workout, including its start and end times (within 24 h). No ✓ column: every set there is done | [`EditWorkout.tsx`](../client/web/src/screens/EditWorkout.tsx) |
 
 **Why the draft isn't synced while in progress:** a workout in progress changes every few
 seconds. Syncing each change would spend battery and server time and create conflict
@@ -396,7 +399,7 @@ change.
 | 1. List, plus "Start workout" per routine | [`Routines.tsx`](../client/web/src/screens/Routines.tsx): `RoutinesScreen` |
 | 2. Editor: exercises, planned sets (values may be left open), rest time per exercise | `RoutineEditScreen`, checked by `validateRoutine` in `domain.ts` |
 | 3. Server-side rules: same ranges, rest 0 to 60 min, at most 50 sets per exercise | [`RoutineData.validate`](../backend/src/main/java/dev/ifenna/workouttracker/domain/routine/RoutineData.java) |
-| 4. Start from a routine: a draft laid out like it, planned values filled in, `routine_id` set; asks before replacing a workout in progress | `Routines.tsx`: `startFromRoutine` |
+| 4. Start from a routine: a draft laid out like it, planned values filled in, `routine_id` set, each exercise's rest time kept for the rest timer; asks before replacing a workout in progress | `Routines.tsx`: `startFromRoutine` |
 | 5. The server checks that a workout's `routine_id` belongs to the user | `SyncService.write` (reference check) |
 
 **Starter routines.** Every new account starts with a push/pull/legs split ("Day 1: Push",

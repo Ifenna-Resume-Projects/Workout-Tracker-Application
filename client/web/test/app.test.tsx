@@ -124,12 +124,29 @@ describe("App", () => {
     await user.clear(reps2);
     await user.type(reps2, "2.5");
 
+    // Nothing is saved until a set is ticked done.
     await user.click(screen.getByRole("button", { name: "Finish" }));
+    expect(await screen.findByText("Tick ✓ on at least one set first")).toBeTruthy();
+
+    // Ticking a set logs it and starts the rest timer (90 s without a routine).
+    await user.click(within(card).getByRole("button", { name: "Set 1 done" }));
+    expect(within(card).getByRole("button", { name: "Set 1 done" }).getAttribute("aria-pressed")).toBe("true");
+    const timer = screen.getByRole("timer", { name: "Rest timer" });
+    expect(timer.textContent).toMatch(/1:(30|29)/);
+    await user.click(within(timer).getByRole("button", { name: "Skip" }));
+    expect(screen.queryByRole("timer")).toBeNull();
+
+    // A set with a mistake can't be ticked.
+    await user.click(within(card).getByRole("button", { name: "Set 2 done" }));
     expect(await screen.findByText("Set 2, reps: Must be a whole number")).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "Set 2 done" }).getAttribute("aria-pressed")).toBe("false");
     expect(api.pushed).toHaveLength(0);
 
     await user.clear(reps2);
     await user.type(reps2, "3");
+    await user.click(within(card).getByRole("button", { name: "Set 2 done" }));
+    // A third set, left unticked, is left out of the saved workout.
+    await user.click(within(card).getByRole("button", { name: "+ Add set" }));
     await user.click(screen.getByRole("button", { name: "Finish" }));
 
     const row = await screen.findByRole("link", { name: /(Morning|Afternoon|Evening|Night) workout/ });
@@ -195,6 +212,8 @@ describe("App", () => {
     const draft = JSON.parse(localStorage.getItem("wt.draft.u1")!);
     expect(draft.data.name).toBe("Push day");
     expect(draft.data.routine_id).toBe((routine as unknown as { entity_id: string }).entity_id);
+    // The routine's rest time is what the timer uses after a set.
+    expect(draft.rest).toEqual({ b1: 90 });
   });
 
   it("parks a conflicting edit for review and keeps the user's version on request", async () => {

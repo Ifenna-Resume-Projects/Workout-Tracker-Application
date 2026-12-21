@@ -104,8 +104,9 @@ Screens:
 
 - **Sign up and sign in.** Signing out, or a session the server ends, closes that user's data.
 - **Logging a workout live:** timer, exercise picker, sets laid out by exercise type, last
-  session's numbers alongside, and a draft kept in localStorage until you finish. Sets left
-  blank count as not done and are left out on Finish, after a confirm.
+  session's numbers alongside, and a draft kept in localStorage until you finish. Tick ✓ on a
+  set to log it and start the rest timer (the routine's rest time, otherwise 90 s, with −15,
+  +15 and Skip). Only ticked sets are saved on Finish; the rest are left out after a confirm.
 - **History,** and editing or deleting past workouts.
 - **Routines:** exercises with planned sets (any value may be left open) and rest times.
   Starting one opens a workout laid out like it, linked through `routine_id`.

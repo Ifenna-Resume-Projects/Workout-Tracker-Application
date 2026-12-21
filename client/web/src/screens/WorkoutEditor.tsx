@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ExerciseType, WorkoutPayload, WorkoutSet } from "@workout-tracker/sync-core";
-import { blankSet, FIELD_LABELS, SET_FIELDS, SET_TYPES, weightLabel, type Errors, type SetField } from "../domain";
+import { blankSet, FIELD_LABELS, fillForDone, SET_FIELDS, SET_TYPES, weightLabel, type Errors, type SetField } from "../domain";
 import type { Exercise } from "../data/app-data";
 import { useLive } from "../data/hooks";
 import { formatClock, NumberInput } from "../ui/NumberInput";
@@ -12,10 +12,14 @@ interface Props {
   errors: Errors;
   /** Leave this workout out when looking up "previous" sets. */
   workoutId: string;
+  /** While logging: the sets ticked done. Without it there is no ✓ column (editing a past workout). */
+  done?: ReadonlySet<string>;
+  /** The set's values as they'd be saved: open ones filled from last time. */
+  onToggleDone?(exerciseIndex: number, setIndex: number, filled: WorkoutSet): void;
 }
 
 /** The exercises and sets of a workout. Name, times and actions belong to the screen around it. */
-export function WorkoutEditor({ value, onChange, errors, workoutId }: Props) {
+export function WorkoutEditor({ value, onChange, errors, workoutId, done, onToggleDone }: Props) {
   const exercises = useLive((d) => d.exercises());
   const history = useLive((d) => d.workouts());
   const [picking, setPicking] = useState(false);
@@ -105,6 +109,11 @@ export function WorkoutEditor({ value, onChange, errors, workoutId }: Props) {
                       {f === "weight_kg" ? weightLabel(type) : FIELD_LABELS[f]}
                     </th>
                   ))}
+                  {done ? (
+                    <th scope="col" className="done-cell">
+                      <span className="visually-hidden">Done</span>
+                    </th>
+                  ) : null}
                   <th scope="col">
                     <span className="visually-hidden">Remove</span>
                   </th>
@@ -114,8 +123,10 @@ export function WorkoutEditor({ value, onChange, errors, workoutId }: Props) {
                 {exercise.sets.map((set, s) => {
                   const kind = SET_TYPES.find((t) => t.value === set.set_type)!;
                   const working = exercise.sets.slice(0, s + 1).filter((x) => x.set_type !== "warmup").length;
+                  const isDone = done?.has(set.id) ?? false;
+                  const classes = [set.set_type === "warmup" ? "warmup" : "", isDone ? "done" : ""].filter(Boolean).join(" ");
                   return (
-                    <tr key={set.id} className={set.set_type === "warmup" ? "warmup" : undefined}>
+                    <tr key={set.id} className={classes || undefined}>
                       <td>
                         <button
                           type="button"
@@ -147,6 +158,20 @@ export function WorkoutEditor({ value, onChange, errors, workoutId }: Props) {
                           </td>
                         );
                       })}
+                      {done ? (
+                        <td className="done-cell">
+                          <button
+                            type="button"
+                            className={isDone ? "done-toggle on" : "done-toggle"}
+                            aria-pressed={isDone}
+                            aria-label={`Set ${s + 1} done`}
+                            title={isDone ? "Done. Tap to undo." : "Tap when you finish the set to start resting."}
+                            onClick={() => onToggleDone?.(e, s, fillForDone(set, type, prior[s]))}
+                          >
+                            ✓
+                          </button>
+                        </td>
+                      ) : null}
                       <td>
                         <button
                           type="button"
