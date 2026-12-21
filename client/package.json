@@ -1,10 +1,14 @@
 {
   "name": "workout-tracker-client",
   "private": true,
-  "workspaces": ["sync-core"],
+  "workspaces": [
+    "sync-core",
+    "web"
+  ],
   "scripts": {
     "build": "npm run build --workspaces",
     "test": "npm test --workspaces",
-    "typecheck": "npm run typecheck --workspaces"
+    "typecheck": "npm run typecheck --workspaces",
+    "dev": "npm run dev --workspace web"
   }
 }

@@ -46,5 +46,6 @@ export function localLocks(): Locks {
 /** Web Locks when the platform has them, otherwise locks for this tab only. */
 export function defaultLocks(): Locks {
   const manager = (globalThis as { navigator?: { locks?: WebLockManager } }).navigator?.locks;
-  return manager !== undefined ? webLocks(manager) : localLocks();
+  // Some environments define navigator.locks as null rather than leaving it out.
+  return manager != null && typeof manager.request === "function" ? webLocks(manager) : localLocks();
 }

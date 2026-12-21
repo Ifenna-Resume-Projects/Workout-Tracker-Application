@@ -35,8 +35,8 @@ jobs:
           name: backend-test-reports
           path: backend/build/reports/tests/
 
-  sync-core:
-    name: sync-core (typecheck, build and unit tests)
+  client:
+    name: client (sync-core and web; typecheck, build and tests)
     runs-on: ubuntu-24.04
     defaults:
       run:
