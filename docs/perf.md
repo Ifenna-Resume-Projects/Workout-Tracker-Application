@@ -50,7 +50,9 @@ type, needs an explanation in the PR.
 | Q3 | One workout with its sets | Workout detail, sync writes | `workout_exercises_pkey`, then `workout_sets_position_key` | 2 ms |
 | Q4 | Newest 50 sets of one exercise | Exercise history | `workout_exercises_history`, then `workout_sets_position_key` | 5 ms |
 | Q5 | Heaviest set of one exercise | Personal record recalculation after a write | `workout_exercises_history`, then `workout_sets_position_key` | 10 ms |
-| Q6 | Workouts changed after a cursor | Pull sync (Phase 2) | Index Scan `workouts_changes` | 2 ms |
+| Q6 | Workouts changed after a cursor | Pull sync | Index Scan `workouts_changes` | 2 ms |
+| Q7 | Aggregates changed after a cursor, all three tables | `GET /sync/changes` (`JdbcChanges`) | Merge Append of three limited branches; Index Scan `workouts_changes` | 2 ms |
+| Q8 | Sets of a page of 200 workouts | `GET /sync/changes` (`JdbcWorkouts.findMany`) | Bitmap Index Scan `workout_sets_position_key` | 10 ms |
 
 ## Results
 
@@ -80,6 +82,19 @@ Sizes: workout_sets <table> + <indexes>; database <total>.
 
 Findings: <anything over budget, any plan change, and what was done about it>
 ```
+
+### 2026-12-21: pull feed (Q7, Q8)
+
+- Commit: working tree on top of `66ccf74`, migrations up to `V2`
+- Where and data: as the V1 baseline below
+
+| ID | Warm (ms) | Rows | Buffers hit (warm) | Plan as expected? | Notes |
+|---|---|---|---|---|---|
+| Q7 | 0.09 | 100 | 8 | Yes | The exercises and routines branches seq-scan only because the seed gives the heavy user almost none; each branch stops at its own limit either way |
+| Q8 | 2.2 | 2,400 | 335 | Yes | One query for all 200 workouts' sets instead of 200; the page also needs one query each for roots and workout exercises |
+
+A full page of 200 workouts is 4 queries, or about 0.5 MB of JSON with this seed's 12 sets a
+workout.
 
 ### 2026-12-21: baseline for V1
 

@@ -11,6 +11,7 @@ import dev.ifenna.workouttracker.domain.workout.WorkoutSet;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,43 +41,63 @@ class JdbcWorkouts implements SyncPorts.Workouts {
 
     @Override
     public Optional<Stored<WorkoutData>> find(UUID id) {
-        Optional<Root> root = jdbc.sql("""
+        return findMany(List.of(id)).stream().findFirst();
+    }
+
+    @Override
+    public List<Stored<WorkoutData>> findMany(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        UUID[] array = Jdbc.array(ids);
+        List<Root> roots = jdbc.sql("""
                 SELECT id, user_id, name, notes, routine_id, performed_at, ended_at, time_zone, version, updated_at, deleted_at
-                FROM workouts WHERE id = ?""")
-                .param(id)
+                FROM workouts WHERE id = ANY(?)""")
+                .param(array)
                 .query((rs, row) -> new Root(Jdbc.uuid(rs, "id"), Jdbc.uuid(rs, "user_id"), rs.getString("name"),
                         rs.getString("notes"), Jdbc.uuid(rs, "routine_id"), Jdbc.instant(rs, "performed_at"),
                         Jdbc.instant(rs, "ended_at"), rs.getString("time_zone"), rs.getInt("version"),
                         Jdbc.instant(rs, "updated_at"), Jdbc.instant(rs, "deleted_at")))
-                .optional();
-        return root.map(r -> new Stored<>(r.id(), r.userId(), r.version(), r.updatedAt(), r.deletedAt(),
-                new WorkoutData(r.name(), r.notes(), r.routineId(), r.performedAt(), r.endedAt(), r.timeZone(), children(id))));
+                .list();
+        Map<UUID, List<WorkoutExercise>> children = children(array);
+        return roots.stream()
+                .map(r -> new Stored<>(r.id(), r.userId(), r.version(), r.updatedAt(), r.deletedAt(),
+                        new WorkoutData(r.name(), r.notes(), r.routineId(), r.performedAt(), r.endedAt(), r.timeZone(),
+                                children.getOrDefault(r.id(), List.of()))))
+                .toList();
     }
 
-    private List<WorkoutExercise> children(UUID workoutId) {
-        Map<Integer, ExerciseRow> exercises = new LinkedHashMap<>();
-        jdbc.sql("SELECT position, exercise_id, superset_group, notes FROM workout_exercises WHERE workout_id = ? ORDER BY position")
-                .param(workoutId)
-                .query((java.sql.ResultSet rs) -> {
-                    exercises.put(rs.getInt("position"), new ExerciseRow(rs.getInt("position"), Jdbc.uuid(rs, "exercise_id"),
-                            Jdbc.integer(rs, "superset_group"), rs.getString("notes")));
-                });
-        Map<Integer, List<WorkoutSet>> sets = new LinkedHashMap<>();
+    private record Position(UUID workoutId, int position) {}
+
+    /** Exercises and their sets for the given workouts, in order: two queries for any number. */
+    private Map<UUID, List<WorkoutExercise>> children(UUID[] workoutIds) {
+        Map<Position, ExerciseRow> exercises = new LinkedHashMap<>();
         jdbc.sql("""
-                SELECT exercise_position, id, set_type, weight_kg, reps, duration_seconds, distance_m, rpe
-                FROM workout_sets WHERE workout_id = ? ORDER BY exercise_position, position""")
-                .param(workoutId)
+                SELECT workout_id, position, exercise_id, superset_group, notes
+                FROM workout_exercises WHERE workout_id = ANY(?) ORDER BY workout_id, position""")
+                .param(workoutIds)
                 .query((java.sql.ResultSet rs) -> {
-                    sets.computeIfAbsent(rs.getInt("exercise_position"), k -> new ArrayList<>()).add(new WorkoutSet(
-                            Jdbc.uuid(rs, "id"),
-                            new SetValues(WireName.parse(SetType.class, rs.getString("set_type")).orElseThrow(),
-                                    Jdbc.decimal(rs, "weight_kg"), Jdbc.integer(rs, "reps"),
-                                    Jdbc.integer(rs, "duration_seconds"), Jdbc.decimal(rs, "distance_m")),
-                            Jdbc.decimal(rs, "rpe")));
+                    exercises.put(new Position(Jdbc.uuid(rs, "workout_id"), rs.getInt("position")), new ExerciseRow(
+                            rs.getInt("position"), Jdbc.uuid(rs, "exercise_id"), Jdbc.integer(rs, "superset_group"), rs.getString("notes")));
                 });
-        return exercises.values().stream()
-                .map(e -> new WorkoutExercise(e.exerciseId(), e.supersetGroup(), e.notes(), sets.getOrDefault(e.position(), List.of())))
-                .toList();
+        Map<Position, List<WorkoutSet>> sets = new HashMap<>();
+        jdbc.sql("""
+                SELECT workout_id, exercise_position, id, set_type, weight_kg, reps, duration_seconds, distance_m, rpe
+                FROM workout_sets WHERE workout_id = ANY(?) ORDER BY workout_id, exercise_position, position""")
+                .param(workoutIds)
+                .query((java.sql.ResultSet rs) -> {
+                    sets.computeIfAbsent(new Position(Jdbc.uuid(rs, "workout_id"), rs.getInt("exercise_position")), k -> new ArrayList<>())
+                            .add(new WorkoutSet(
+                                    Jdbc.uuid(rs, "id"),
+                                    new SetValues(WireName.parse(SetType.class, rs.getString("set_type")).orElseThrow(),
+                                            Jdbc.decimal(rs, "weight_kg"), Jdbc.integer(rs, "reps"),
+                                            Jdbc.integer(rs, "duration_seconds"), Jdbc.decimal(rs, "distance_m")),
+                                    Jdbc.decimal(rs, "rpe")));
+                });
+        Map<UUID, List<WorkoutExercise>> byWorkout = new HashMap<>();
+        exercises.forEach((key, e) -> byWorkout.computeIfAbsent(key.workoutId(), k -> new ArrayList<>()).add(
+                new WorkoutExercise(e.exerciseId(), e.supersetGroup(), e.notes(), sets.getOrDefault(key, List.of()))));
+        return byWorkout;
     }
 
     @Override

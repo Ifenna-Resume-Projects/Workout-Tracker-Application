@@ -10,3 +10,4 @@ export * from "./auth.js";
 export * from "./idb-store.js";
 export * from "./engine.js";
 export * from "./autosync.js";
+export * from "./pull.js";

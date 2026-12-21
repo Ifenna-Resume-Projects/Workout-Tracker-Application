@@ -73,6 +73,18 @@ describe("HttpTransport", () => {
     expect(await transport.push("k", "{}", "t")).toMatchObject({ kind: "retry", reachedServer: true });
   });
 
+  it("pulls from the cursor with the token", async () => {
+    const page = { changes: [], cursor: 7, has_more: false, server_time: "t" };
+    const f = fakeFetch(() => json(200, page));
+    const transport = new HttpTransport({ baseUrl: "https://api.example", fetch: f.fn });
+    expect(await transport.pull(7, "tok")).toEqual({ kind: "ok", response: page });
+    expect(f.calls[0]!.url).toBe("https://api.example/api/v1/sync/changes?cursor=7");
+    expect(f.calls[0]!.init.method).toBe("GET");
+    expect(f.calls[0]!.init.headers).toMatchObject({ Authorization: "Bearer tok" });
+    const failing = new HttpTransport({ baseUrl: "x", fetch: fakeFetch(() => json(503, {}, { "Retry-After": "5" })).fn });
+    expect(await failing.pull(0, "t")).toMatchObject({ kind: "retry", retryAfterMs: 5000 });
+  });
+
   it("checks health without throwing", async () => {
     expect(await new HttpTransport({ baseUrl: "x", fetch: fakeFetch(() => json(200, { status: "UP" })).fn }).health()).toBe(true);
     const down = fakeFetch(() => {

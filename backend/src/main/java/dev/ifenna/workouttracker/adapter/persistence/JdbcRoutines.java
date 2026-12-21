@@ -5,8 +5,13 @@ import dev.ifenna.workouttracker.application.sync.Stored;
 import dev.ifenna.workouttracker.application.sync.SyncPorts;
 import dev.ifenna.workouttracker.domain.routine.RoutineData;
 import dev.ifenna.workouttracker.domain.routine.RoutineExercise;
+import java.sql.ResultSet;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,23 +33,35 @@ class JdbcRoutines implements SyncPorts.Routines {
 
     @Override
     public Optional<Stored<RoutineData>> find(UUID id) {
-        record Root(UUID id, UUID userId, String name, String notes, int version, java.time.Instant updatedAt, java.time.Instant deletedAt) {}
-        Optional<Root> root = jdbc.sql("SELECT id, user_id, name, notes, version, updated_at, deleted_at FROM routines WHERE id = ?")
-                .param(id)
+        return findMany(List.of(id)).stream().findFirst();
+    }
+
+    @Override
+    public List<Stored<RoutineData>> findMany(Collection<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        record Root(UUID id, UUID userId, String name, String notes, int version, Instant updatedAt, Instant deletedAt) {}
+        UUID[] array = Jdbc.array(ids);
+        List<Root> roots = jdbc.sql("SELECT id, user_id, name, notes, version, updated_at, deleted_at FROM routines WHERE id = ANY(?)")
+                .param(array)
                 .query((rs, row) -> new Root(Jdbc.uuid(rs, "id"), Jdbc.uuid(rs, "user_id"), rs.getString("name"),
                         rs.getString("notes"), rs.getInt("version"), Jdbc.instant(rs, "updated_at"), Jdbc.instant(rs, "deleted_at")))
-                .optional();
-        return root.map(r -> {
-            List<RoutineExercise> exercises = jdbc.sql("""
-                    SELECT exercise_id, superset_group, rest_seconds, notes, planned_sets::text AS planned_sets
-                    FROM routine_exercises WHERE routine_id = ? ORDER BY position""")
-                    .param(id)
-                    .query((rs, row) -> new RoutineExercise(Jdbc.uuid(rs, "exercise_id"), Jdbc.integer(rs, "superset_group"),
-                            Jdbc.integer(rs, "rest_seconds"), rs.getString("notes"), json.readPlannedSets(rs.getString("planned_sets"))))
-                    .list();
-            return new Stored<>(r.id(), r.userId(), r.version(), r.updatedAt(), r.deletedAt(),
-                    new RoutineData(r.name(), r.notes(), exercises));
-        });
+                .list();
+        Map<UUID, List<RoutineExercise>> children = new HashMap<>();
+        jdbc.sql("""
+                SELECT routine_id, exercise_id, superset_group, rest_seconds, notes, planned_sets::text AS planned_sets
+                FROM routine_exercises WHERE routine_id = ANY(?) ORDER BY routine_id, position""")
+                .param(array)
+                .query((ResultSet rs) -> {
+                    children.computeIfAbsent(Jdbc.uuid(rs, "routine_id"), k -> new ArrayList<>()).add(new RoutineExercise(
+                            Jdbc.uuid(rs, "exercise_id"), Jdbc.integer(rs, "superset_group"), Jdbc.integer(rs, "rest_seconds"),
+                            rs.getString("notes"), json.readPlannedSets(rs.getString("planned_sets"))));
+                });
+        return roots.stream()
+                .map(r -> new Stored<>(r.id(), r.userId(), r.version(), r.updatedAt(), r.deletedAt(),
+                        new RoutineData(r.name(), r.notes(), children.getOrDefault(r.id(), List.of()))))
+                .toList();
     }
 
     @Override

@@ -271,7 +271,7 @@ public class SyncJson {
         return node;
     }
 
-    private ObjectNode write(EntityState state) {
+    public ObjectNode write(EntityState state) {
         ObjectNode node = NODES.objectNode()
                 .put("id", state.id().toString())
                 .put("version", state.version())

@@ -1,8 +1,9 @@
 import { parseRetryAfter } from "./backoff.js";
-import type { PushResponse } from "./protocol.js";
+import type { PullResponse, PushResponse } from "./protocol.js";
 
 export const SYNC_PATH = "/api/v1/sync/mutations";
 export const HEALTH_PATH = "/api/v1/health";
+export const CHANGES_PATH = "/api/v1/sync/changes";
 
 /**
  * - `ok`: a final 200. Apply it.
@@ -18,8 +19,14 @@ export type PushOutcome =
   | { kind: "unauthorized" }
   | { kind: "fatal"; status: number; detail: string };
 
+/** Like PushOutcome; a pull has no `split`, and changes nothing, so it can always be retried. */
+export type PullOutcome =
+  | { kind: "ok"; response: PullResponse }
+  | Extract<PushOutcome, { kind: "retry" | "unauthorized" | "fatal" }>;
+
 export interface Transport {
   push(idempotencyKey: string, body: string, accessToken: string): Promise<PushOutcome>;
+  pull(cursor: number, accessToken: string): Promise<PullOutcome>;
   /** True if the server answered. Doesn't touch the database, so it only wakes the API. */
   health(): Promise<boolean>;
 }
@@ -47,19 +54,34 @@ export class HttpTransport implements Transport {
     this.now = options.now ?? Date.now;
   }
 
-  async push(idempotencyKey: string, body: string, accessToken: string): Promise<PushOutcome> {
+  push(idempotencyKey: string, body: string, accessToken: string): Promise<PushOutcome> {
+    return this.call<PushResponse>(SYNC_PATH, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Authorization: `Bearer ${accessToken}`,
+        "Idempotency-Key": idempotencyKey,
+      },
+      body,
+    });
+  }
+
+  async pull(cursor: number, accessToken: string): Promise<PullOutcome> {
+    const outcome = await this.call<PullResponse>(`${CHANGES_PATH}?cursor=${cursor}`, {
+      method: "GET",
+      headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}` },
+    });
+    // A pull is never too large to send, so a 413 can only be a server bug.
+    return outcome.kind === "split" ? { kind: "fatal", status: 413, detail: "Unexpected 413 on pull" } : outcome;
+  }
+
+  private async call<T>(path: string, init: RequestInit): Promise<
+    { kind: "ok"; response: T } | Exclude<PushOutcome, { kind: "ok" }>
+  > {
     let response: Response;
     try {
-      response = await this.request(SYNC_PATH, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          Authorization: `Bearer ${accessToken}`,
-          "Idempotency-Key": idempotencyKey,
-        },
-        body,
-      });
+      response = await this.request(path, init);
     } catch (error) {
       return { kind: "retry", retryAfterMs: null, reason: describe(error), reachedServer: false };
     }
@@ -67,9 +89,9 @@ export class HttpTransport implements Transport {
     const status = response.status;
     if (status === 200) {
       try {
-        return { kind: "ok", response: (await response.json()) as PushResponse };
+        return { kind: "ok", response: (await response.json()) as T };
       } catch (error) {
-        // The connection broke mid-body. The server may have applied it; replaying the key is safe.
+        // The connection broke mid-body. Repeating the request is safe: a push replays its key.
         return { kind: "retry", retryAfterMs: null, reason: describe(error), reachedServer: true };
       }
     }

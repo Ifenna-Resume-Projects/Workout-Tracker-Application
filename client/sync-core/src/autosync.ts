@@ -8,6 +8,11 @@ interface EventSource {
 export interface AutoSyncOptions {
   /** Sync this long after the last local change. */
   debounceMs?: number;
+  /**
+   * While the page is visible, sync this long after the last sync, to pick up other devices'
+   * changes. It also keeps a free-tier server awake while someone uses the app; null turns it off.
+   */
+  pollMs?: number | null;
   /** Receives `online`. Defaults to `globalThis` (the window). */
   window?: EventSource;
   /** Receives `visibilitychange`. Defaults to `globalThis.document`. */
@@ -16,10 +21,12 @@ export interface AutoSyncOptions {
 
 /**
  * Decides when to sync: at once on start, on coming back online and when the page becomes
- * visible; shortly after local changes; and at the retry time the engine reports.
+ * visible; shortly after local changes; at the retry time the engine reports; and every few
+ * minutes while the page is visible.
  */
 export class AutoSync {
   private readonly debounceMs: number;
+  private readonly pollMs: number | null;
   private readonly win: EventSource | undefined;
   private readonly doc: (EventSource & { visibilityState: string }) | undefined;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -32,6 +39,7 @@ export class AutoSync {
     options: AutoSyncOptions = {},
   ) {
     this.debounceMs = options.debounceMs ?? 2_000;
+    this.pollMs = options.pollMs === undefined ? 5 * 60_000 : options.pollMs;
     this.win = options.window ?? (typeof (globalThis as Partial<EventSource>).addEventListener === "function" ? (globalThis as unknown as EventSource) : undefined);
     this.doc = options.document ?? (globalThis as { document?: EventSource & { visibilityState: string } }).document;
   }
@@ -76,10 +84,15 @@ export class AutoSync {
       this.retryTimer = null;
     }
     const status = await this.engine.sync({ ignoreBackoff });
-    if (!this.started || status.nextAttemptAt === null || this.retryTimer !== null) return;
-    const delay = Math.max(0, status.nextAttemptAt - Date.now());
+    if (!this.started || this.retryTimer !== null) return;
+    let delay: number;
+    if (status.nextAttemptAt !== null) delay = Math.max(0, status.nextAttemptAt - Date.now());
+    else if (this.pollMs !== null && status.phase !== "signed_out" && status.phase !== "error") delay = this.pollMs;
+    else return;
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
+      // A hidden page waits for visibilitychange instead of polling.
+      if (status.nextAttemptAt === null && this.doc !== undefined && this.doc.visibilityState !== "visible") return;
       void this.run(false);
     }, delay);
   }

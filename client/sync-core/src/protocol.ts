@@ -127,6 +127,20 @@ export interface PushResponse {
   server_time: string;
 }
 
+/** One entry of GET /api/v1/sync/changes. */
+export interface Change {
+  entity: EntityType;
+  change_seq: number;
+  state: EntityState;
+}
+
+export interface PullResponse {
+  changes: Change[];
+  cursor: number;
+  has_more: boolean;
+  server_time: string;
+}
+
 export const MAX_BATCH_MUTATIONS = 100;
 /** Below the server's 1 MiB limit, leaving room for the envelope. */
 export const MAX_BATCH_BYTES = 1_000_000;

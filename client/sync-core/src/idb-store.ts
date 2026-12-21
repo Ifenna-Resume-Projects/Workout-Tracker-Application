@@ -89,7 +89,9 @@ export class IndexedDbStore implements SyncStore {
       )[];
       const entities = new Map<EntityKey, LocalEntity>();
       for (const entity of loaded) if (entity !== undefined) entities.set(entity.key, strip(entity));
-      const state: SyncState = { meta: meta ?? initialMeta(this.newId()), queue, inflight: inflight ?? null, entities };
+      // Fill fields added after the record was first written.
+      const fullMeta = meta === undefined ? initialMeta(this.newId()) : { ...initialMeta(meta.clientId), ...meta };
+      const state: SyncState = { meta: fullMeta, queue, inflight: inflight ?? null, entities };
 
       const result = fn(state);
 

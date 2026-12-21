@@ -9,7 +9,7 @@ device with no connection needed, and sync to the server when one is available.
 | Database | PostgreSQL 17, Flyway migrations | Neon |
 | Client | React, TypeScript, IndexedDB | Vercel or Cloudflare Pages |
 
-**Status: Phase 3 done** (`client/sync-core`). Next: the React web client.
+**Status: Phases 1–3 done, plus pull sync.** Next: the React web client.
 
 ## Layout
 
@@ -54,9 +54,11 @@ depend on review.
 ## What exists now
 
 - **Backend:** registration and login with rotating refresh tokens, and
-  `POST /api/v1/sync/mutations`, which applies offline changes following
-  [docs/sync-protocol.md](docs/sync-protocol.md). There are no read endpoints yet: clients
-  learn about changes from other devices once pull sync lands (Phase 5).
+  `POST /api/v1/sync/mutations`, which applies offline changes, and
+  `GET /api/v1/sync/changes`, a cursor-paged feed of everything that changed after a given
+  point, tombstones included. Both follow [docs/sync-protocol.md](docs/sync-protocol.md).
+- **Client:** `client/sync-core` pushes the queue, then pulls changes from other devices into
+  the local store without touching entities that still have unsent changes.
 
 - [V1__init_workout_schema.sql](backend/src/main/resources/db/migration/V1__init_workout_schema.sql):
   users, exercises, routines, workouts with their exercises and sets, personal records, and
@@ -92,6 +94,7 @@ inside one transaction, so they are tested as plain functions:
   one that was never sent.
 - `nextBatch` builds the next request, or returns the stored one until it has a final answer.
 - `applyResponse`, `splitInflight` (after 413) and `recordRetry` handle the answers.
+- `applyPulled` stores a page of the change feed and advances the cursor.
 - `resolve` applies the user's choice for a parked conflict or rejection.
 
 Around that core:
@@ -177,5 +180,8 @@ Access tokens last 15 minutes and refresh tokens 60 days. Send `Authorization: B
    tests, CI.~~ Done.
 3. ~~**sync-core:** the queue, coalescing, backoff and conflict states, tested against a fake
    server.~~ Done.
-4. **Web client:** logging, history, routines, conflict resolution screens.
-5. **Pull sync and deployment:** the changes feed, then Render, Neon and Pages.
+4. ~~**Pull sync:** the changes feed and sync-core's pull.~~ Done (moved ahead of the web
+   client, which needs it to show data from other devices).
+5. **Web client:** logging, history, routines, conflict resolution screens. Also needs a
+   built-in exercise catalog.
+6. **Deployment:** Render, Neon and Pages.

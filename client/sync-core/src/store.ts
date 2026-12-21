@@ -17,7 +17,7 @@ export interface SyncStore {
 }
 
 export function initialMeta(clientId: string): SyncMeta {
-  return { clientId, nextSeq: 1, batchLimit: MAX_BATCH_MUTATIONS };
+  return { clientId, nextSeq: 1, batchLimit: MAX_BATCH_MUTATIONS, pullCursor: 0 };
 }
 
 /** A SyncStore in memory, for tests and for running without IndexedDB. */
