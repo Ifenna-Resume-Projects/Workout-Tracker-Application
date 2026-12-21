@@ -1,0 +1,85 @@
+package dev.ifenna.workouttracker.adapter.persistence;
+
+import dev.ifenna.workouttracker.adapter.json.SyncJson;
+import dev.ifenna.workouttracker.application.sync.Stored;
+import dev.ifenna.workouttracker.application.sync.SyncPorts;
+import dev.ifenna.workouttracker.domain.routine.RoutineData;
+import dev.ifenna.workouttracker.domain.routine.RoutineExercise;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+@Component
+class JdbcRoutines implements SyncPorts.Routines {
+
+    private final JdbcClient jdbc;
+    private final JdbcTemplate template;
+    private final SyncJson json;
+
+    JdbcRoutines(JdbcClient jdbc, JdbcTemplate template, SyncJson json) {
+        this.jdbc = jdbc;
+        this.template = template;
+        this.json = json;
+    }
+
+    @Override
+    public Optional<Stored<RoutineData>> find(UUID id) {
+        record Root(UUID id, UUID userId, String name, String notes, int version, java.time.Instant updatedAt, java.time.Instant deletedAt) {}
+        Optional<Root> root = jdbc.sql("SELECT id, user_id, name, notes, version, updated_at, deleted_at FROM routines WHERE id = ?")
+                .param(id)
+                .query((rs, row) -> new Root(Jdbc.uuid(rs, "id"), Jdbc.uuid(rs, "user_id"), rs.getString("name"),
+                        rs.getString("notes"), rs.getInt("version"), Jdbc.instant(rs, "updated_at"), Jdbc.instant(rs, "deleted_at")))
+                .optional();
+        return root.map(r -> {
+            List<RoutineExercise> exercises = jdbc.sql("""
+                    SELECT exercise_id, superset_group, rest_seconds, notes, planned_sets::text AS planned_sets
+                    FROM routine_exercises WHERE routine_id = ? ORDER BY position""")
+                    .param(id)
+                    .query((rs, row) -> new RoutineExercise(Jdbc.uuid(rs, "exercise_id"), Jdbc.integer(rs, "superset_group"),
+                            Jdbc.integer(rs, "rest_seconds"), rs.getString("notes"), json.readPlannedSets(rs.getString("planned_sets"))))
+                    .list();
+            return new Stored<>(r.id(), r.userId(), r.version(), r.updatedAt(), r.deletedAt(),
+                    new RoutineData(r.name(), r.notes(), exercises));
+        });
+    }
+
+    @Override
+    public void insert(UUID userId, UUID id, RoutineData data, long changeSeq) {
+        jdbc.sql("INSERT INTO routines (id, user_id, name, notes, change_seq) VALUES (?, ?, ?, ?, ?)")
+                .params(id, userId, data.name(), data.notes(), changeSeq).update();
+        insertChildren(id, data);
+    }
+
+    @Override
+    public void replace(UUID id, RoutineData data, int newVersion, long changeSeq) {
+        jdbc.sql("DELETE FROM routine_exercises WHERE routine_id = ?").param(id).update();
+        jdbc.sql("""
+                UPDATE routines SET name = ?, notes = ?, version = ?, change_seq = ?, updated_at = now(), deleted_at = NULL
+                WHERE id = ?""")
+                .params(data.name(), data.notes(), newVersion, changeSeq, id).update();
+        insertChildren(id, data);
+    }
+
+    @Override
+    public void delete(UUID id, int newVersion, long changeSeq) {
+        jdbc.sql("DELETE FROM routine_exercises WHERE routine_id = ?").param(id).update();
+        jdbc.sql("UPDATE routines SET deleted_at = now(), updated_at = now(), version = ?, change_seq = ? WHERE id = ?")
+                .params(newVersion, changeSeq, id).update();
+    }
+
+    private void insertChildren(UUID id, RoutineData data) {
+        List<Object[]> rows = new ArrayList<>();
+        for (int i = 0; i < data.exercises().size(); i++) {
+            RoutineExercise e = data.exercises().get(i);
+            rows.add(new Object[] {id, i, e.exerciseId(), e.supersetGroup(), e.restSeconds(), e.notes(),
+                json.toJson(json.plannedSets(e.plannedSets()))});
+        }
+        template.batchUpdate("""
+                INSERT INTO routine_exercises (routine_id, position, exercise_id, superset_group, rest_seconds, notes, planned_sets)
+                VALUES (?, ?, ?, ?, ?, ?, ?::jsonb)""", rows);
+    }
+}

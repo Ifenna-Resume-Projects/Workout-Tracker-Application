@@ -16,7 +16,6 @@ class ArchitectureTest {
         "javax.sql..", "org.flywaydb.."
     };
 
-    // TODO(sync PR): drop allowEmptyShould once domain and application have classes.
     private final JavaClasses classes = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages(BASE);
@@ -25,7 +24,6 @@ class ArchitectureTest {
     void domainUsesNoFrameworks() {
         noClasses().that().resideInAPackage(BASE + ".domain..")
                 .should().dependOnClassesThat().resideInAnyPackage(FRAMEWORKS)
-                .allowEmptyShould(true)
                 .check(classes);
     }
 
@@ -33,7 +31,6 @@ class ArchitectureTest {
     void applicationUsesNoFrameworks() {
         noClasses().that().resideInAPackage(BASE + ".application..")
                 .should().dependOnClassesThat().resideInAnyPackage(FRAMEWORKS)
-                .allowEmptyShould(true)
                 .check(classes);
     }
 
@@ -41,7 +38,6 @@ class ArchitectureTest {
     void domainDependsOnNothingAboveIt() {
         noClasses().that().resideInAPackage(BASE + ".domain..")
                 .should().dependOnClassesThat().resideInAnyPackage(BASE + ".application..", BASE + ".adapter..", BASE + ".config..")
-                .allowEmptyShould(true)
                 .check(classes);
     }
 
@@ -49,7 +45,6 @@ class ArchitectureTest {
     void applicationDoesNotReachIntoAdapters() {
         noClasses().that().resideInAPackage(BASE + ".application..")
                 .should().dependOnClassesThat().resideInAnyPackage(BASE + ".adapter..", BASE + ".config..")
-                .allowEmptyShould(true)
                 .check(classes);
     }
 }

@@ -9,7 +9,7 @@ device with no connection needed, and sync to the server when one is available.
 | Database | PostgreSQL 17, Flyway migrations | Neon |
 | Client | React, TypeScript, IndexedDB | Vercel or Cloudflare Pages |
 
-**Status: Phase 2 in progress** (backend core).
+**Status: Phase 2 done** (backend core). Next: `client/sync-core`.
 
 ## Layout
 
@@ -53,6 +53,11 @@ depend on review.
 
 ## What exists now
 
+- **Backend:** registration and login with rotating refresh tokens, and
+  `POST /api/v1/sync/mutations`, which applies offline changes following
+  [docs/sync-protocol.md](docs/sync-protocol.md). There are no read endpoints yet: clients
+  learn about changes from other devices once pull sync lands (Phase 5).
+
 - [V1__init_workout_schema.sql](backend/src/main/resources/db/migration/V1__init_workout_schema.sql):
   users, exercises, routines, workouts with their exercises and sets, personal records, and
   the two tables that make sync safe to retry (`idempotency_records`, `sync_mutations`).
@@ -91,6 +96,23 @@ curl localhost:8080/api/v1/health
 | `JWT_SECRET` | none; required | Base64 of at least 32 random bytes: `openssl rand -base64 32` |
 | `ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated web origins allowed by CORS |
 
+## Sync
+
+`POST /api/v1/sync/mutations` with `Authorization` and `Idempotency-Key` headers. The request
+and response are in [docs/api/openapi.yaml](docs/api/openapi.yaml), and the rules in
+[docs/sync-protocol.md](docs/sync-protocol.md). In the code:
+
+| Rule | Where |
+|---|---|
+| The conflict table | `domain/sync/ConflictRules`, tested row by row in `ConflictRulesTest` |
+| Payload validation | `domain/{exercise,routine,workout}`, plus shape checks in `adapter/json/SyncJson` |
+| Personal records | `domain/records/PersonalRecords` |
+| Order, locking, ledger, references | `application/sync/SyncService` |
+| Idempotency-Key | `application/sync/IdempotentRequests` |
+
+`SyncIT` covers every outcome end to end against Postgres, including eight devices racing to
+update one version (exactly one wins).
+
 ## Authentication
 
 | Request | Body | Returns |
@@ -114,8 +136,8 @@ Access tokens last 15 minutes and refresh tokens 60 days. Send `Authorization: B
 ## Roadmap
 
 1. **Foundations** (this phase): layout, schema, sync contract, design documents.
-2. **Backend core:** Gradle project, domain model, the sync endpoint, auth, Testcontainers
-   tests, CI.
+2. ~~**Backend core:** Gradle project, domain model, the sync endpoint, auth, Testcontainers
+   tests, CI.~~ Done.
 3. **sync-core:** the queue, coalescing, backoff and conflict states, tested against a fake
    server.
 4. **Web client:** logging, history, routines, conflict resolution screens.
