@@ -23,6 +23,7 @@ class AuthServiceTest {
     private final MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
     private final FakeUsers users = new FakeUsers();
     private final FakeRefreshTokens refreshTokens = new FakeRefreshTokens();
+    private final java.util.List<UUID> prepared = new java.util.ArrayList<>();
     private final AuthService auth = new AuthService(
             users,
             refreshTokens,
@@ -33,7 +34,8 @@ class AuthServiceTest {
             Duration.ofDays(60),
             new AuthLimits(
                     new RateLimiter(new RateLimiter.Limit(3, Duration.ofMinutes(30)), clock, 100),
-                    new RateLimiter(new RateLimiter.Limit(4, Duration.ofHours(1)), clock, 1)));
+                    new RateLimiter(new RateLimiter.Limit(4, Duration.ofHours(1)), clock, 1)),
+            userId -> prepared.add(userId));
 
     @Test
     void registerThenLogIn() {
@@ -41,6 +43,15 @@ class AuthServiceTest {
         var loggedIn = auth.logIn("sam@EXAMPLE.com", "correct horse");
         assertThat(loggedIn.userId()).isEqualTo(registered.userId());
         assertThat(loggedIn.refreshToken()).isNotEqualTo(registered.refreshToken());
+    }
+
+    @Test
+    void preparesEachNewAccountOnce() {
+        var registered = auth.register("sam@example.com", "correct horse", "Sam");
+        auth.logIn("sam@example.com", "correct horse");
+        assertThatThrownBy(() -> auth.register("SAM@example.com", "other password", "Sam 2"))
+                .isInstanceOf(EmailTakenException.class);
+        assertThat(prepared).containsExactly(registered.userId());
     }
 
     @Test

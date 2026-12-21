@@ -109,6 +109,8 @@ Screens:
 - **History,** and editing or deleting past workouts.
 - **Routines:** exercises with planned sets (any value may be left open) and rest times.
   Starting one opens a workout laid out like it, linked through `routine_id`.
+  New accounts start with a push/pull/legs split (Day 1: Push, Day 2: Pull, Day 3: Legs),
+  modelled on Chris Bumstead's; see `domain/routine/StarterRoutines.java`.
 - **Exercise library:** built-in and custom.
 - **Review:** changes the server didn't accept as they were. Each shows both versions and
   only the choices that make sense for it (keep mine, use theirs, keep both, rename, use the

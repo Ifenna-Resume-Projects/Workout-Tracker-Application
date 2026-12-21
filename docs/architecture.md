@@ -399,6 +399,18 @@ change.
 | 4. Start from a routine: a draft laid out like it, planned values filled in, `routine_id` set; asks before replacing a workout in progress | `Routines.tsx`: `startFromRoutine` |
 | 5. The server checks that a workout's `routine_id` belongs to the user | `SyncService.write` (reference check) |
 
+**Starter routines.** Every new account starts with a push/pull/legs split ("Day 1: Push",
+"Day 2: Pull", "Day 3: Legs"), modelled on the split Chris Bumstead has shared publicly. They
+are created on the server, so a user who signs in on two devices gets them once, not twice.
+
+| Step | Code |
+|---|---|
+| 1. The program: built-in exercises, warm-up and working sets with target reps, weights left open, rest per exercise | [`StarterRoutines.pushPullLegs`](../backend/src/main/java/dev/ifenna/workouttracker/domain/routine/StarterRoutines.java) |
+| 2. Registration calls an `AccountSetup` hook in the same transaction that creates the user | [`AuthService.register`](../backend/src/main/java/dev/ifenna/workouttracker/application/auth/AuthService.java), [`AccountSetup`](../backend/src/main/java/dev/ifenna/workouttracker/application/auth/AccountSetup.java) |
+| 3. Each routine is inserted with the next `change_seq`, exactly as if the user had pushed it | [`StarterRoutineSetup.prepare`](../backend/src/main/java/dev/ifenna/workouttracker/application/sync/StarterRoutineSetup.java) |
+| 4. The client's first pull brings them down like any other routine; the user can edit or delete them | section 4.5 |
+| 5. Turned off with `STARTER_ROUTINES=false`; the integration tests turn it off so change numbers start at 1 | [`ApplicationConfig.authService`](../backend/src/main/java/dev/ifenna/workouttracker/config/ApplicationConfig.java), [`StarterRoutinesIT`](../backend/src/test/java/dev/ifenna/workouttracker/adapter/web/StarterRoutinesIT.java) |
+
 ### 4.10 Personal records (server side)
 
 When a workout is written or deleted, `SyncService.recomputeRecords` recomputes the best sets
