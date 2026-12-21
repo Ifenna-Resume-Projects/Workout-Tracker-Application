@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WorkoutPayload } from "@workout-tracker/sync-core";
-import { blankSet, formatDuration, humanize, validateExercise, validateWorkout, volumeKg } from "../src/domain";
+import { blankSet, formatDuration, humanize, validateExercise, validateRoutine, validateWorkout, volumeKg, withoutBlankSets } from "../src/domain";
 
 const EX = "e1";
 function workout(sets: Partial<WorkoutPayload["exercises"][number]["sets"][number]>[]): WorkoutPayload {
@@ -50,6 +50,36 @@ describe("validateWorkout", () => {
     expect(validateWorkout(bad, types)).toMatchObject({ "/name": expect.any(String), "/ended_at": "Must not be before the start" });
     const long = { ...workout([]), ended_at: "2026-12-21T10:00:01Z" };
     expect(validateWorkout(long, types)).toEqual({ "/ended_at": "Must be within 24 hours of the start" });
+  });
+});
+
+describe("withoutBlankSets", () => {
+  it("drops sets with nothing filled in, then exercises left with none", () => {
+    const w = workout([{ weight_kg: 100, reps: 5 }, { weight_kg: null, reps: null }]);
+    w.exercises.push({ exercise_id: "e2", superset_group: null, notes: "", sets: [blankSet("duration", "p1")] });
+    const out = withoutBlankSets(w, (id) => (id === "e2" ? "duration" : "weight_reps"));
+    expect(out.blankSets).toBe(2);
+    expect(out.emptyExercises).toBe(1);
+    expect(out.workout.exercises.map((e) => e.sets.map((s) => s.id))).toEqual([["s0"]]);
+  });
+
+  it("keeps a half-filled set so validation can flag it", () => {
+    const out = withoutBlankSets(workout([{ weight_kg: 100, reps: null }]), () => "weight_reps");
+    expect(out.blankSets).toBe(0);
+  });
+});
+
+describe("validateRoutine", () => {
+  const set = { set_type: "normal" as const, weight_kg: null, reps: null, duration_seconds: null, distance_m: null };
+  it("allows open planned values but checks ranges and rest, like the server", () => {
+    const ok = { name: "Legs", notes: "", exercises: [{ exercise_id: EX, superset_group: null, rest_seconds: 90, notes: "", planned_sets: [set] }] };
+    expect(validateRoutine(ok)).toEqual({});
+    const bad = { ...ok, name: " Legs", exercises: [{ ...ok.exercises[0]!, rest_seconds: 4000, planned_sets: [{ ...set, reps: 0 }] }] };
+    expect(validateRoutine(bad)).toEqual({
+      "/name": "Name can't start or end with a space",
+      "/exercises/0/rest_seconds": "Rest is 0:00 to 60:00",
+      "/exercises/0/planned_sets/0/reps": "Must be from 1 to 9999",
+    });
   });
 });
 

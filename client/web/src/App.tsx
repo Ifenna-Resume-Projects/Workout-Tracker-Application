@@ -7,6 +7,8 @@ import { AuthScreen } from "./screens/Auth";
 import { EditWorkoutScreen } from "./screens/EditWorkout";
 import { ExercisesScreen } from "./screens/Exercises";
 import { LogWorkoutScreen } from "./screens/LogWorkout";
+import { ReviewScreen } from "./screens/Review";
+import { RoutineEditScreen, RoutinesScreen } from "./screens/Routines";
 import { HistoryScreen } from "./screens/History";
 import { localSession, loadUser, saveUser, type SignedInUser } from "./session";
 import { SyncPill } from "./ui/SyncPill";
@@ -86,6 +88,7 @@ function Shell({ onSignOut, onExpired }: { onSignOut(): void; onExpired(): void 
       </header>
       <nav className="tabs">
         {tab("/", "History")}
+        {tab("/routines", "Routines")}
         {tab("/exercises", "Exercises")}
         <button type="button" className="link" onClick={onSignOut}>
           Sign out
@@ -99,6 +102,10 @@ function Shell({ onSignOut, onExpired }: { onSignOut(): void; onExpired(): void 
 function route(path: string) {
   if (match("/exercises", path)) return <ExercisesScreen />;
   if (match("/log", path)) return <LogWorkoutScreen />;
+  if (match("/routines", path)) return <RoutinesScreen />;
+  if (match("/review", path)) return <ReviewScreen />;
+  const routine = match("/routine/:id", path);
+  if (routine?.id) return <RoutineEditScreen key={routine.id} id={routine.id} />;
   const workout = match("/workout/:id", path);
   if (workout?.id) return <EditWorkoutScreen key={workout.id} id={workout.id} />;
   if (match("/", path)) return <HistoryScreen />;

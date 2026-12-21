@@ -1,5 +1,6 @@
 import {
   AutoSync,
+  choicesFor,
   entityKey,
   entityStatus,
   IndexedDbStore,
@@ -12,7 +13,11 @@ import {
   type EntityType,
   type ExercisePayload,
   type LocalEntity,
+  type ConflictReason,
+  type MutationError,
+  type Payload,
   type QueuedMutation,
+  type ResolutionKind,
   type RoutinePayload,
   type SyncStatus,
   type WorkoutPayload,
@@ -33,6 +38,23 @@ export interface Item<T> {
   id: string;
   data: T;
   status: EntityStatus;
+}
+
+/** A parked mutation, as the review screen shows it. */
+export interface ReviewItem {
+  mutationId: string;
+  entity: EntityType;
+  entityId: string;
+  op: QueuedMutation["op"];
+  reason: ConflictReason | "rejected";
+  error: MutationError | null;
+  choices: ResolutionKind[];
+  /** The local copy now, including edits made after the parked change. */
+  local: Payload | null;
+  localDeleted: boolean;
+  /** The server's copy, when the conflict carried it. */
+  server: Payload | null;
+  serverDeleted: boolean;
 }
 
 /**
@@ -134,6 +156,40 @@ export class AppData {
 
   async parked(): Promise<QueuedMutation[]> {
     return this.store.read([], (s) => parked(s));
+  }
+
+  async review(): Promise<ReviewItem[]> {
+    return this.store.read([], (s) =>
+      parked(s).map((m) => {
+        const local = s.entities.get(entityKey(m.entity, m.entityId));
+        const server = m.conflict?.server_entity ?? null;
+        return {
+          mutationId: m.mutationId,
+          entity: m.entity,
+          entityId: m.entityId,
+          op: m.op,
+          reason: m.state === "rejected" ? "rejected" : m.conflict!.reason,
+          error: m.error ?? null,
+          choices: choicesFor(s, m),
+          local: local?.data ?? m.payload,
+          localDeleted: local?.deleted ?? m.op === "delete",
+          server: server?.data ?? null,
+          serverDeleted: server?.deleted ?? m.conflict?.reason === "deleted",
+        };
+      }),
+    );
+  }
+
+  /**
+   * Applies the user's choice. For keepMine, `payload` replaces the local copy (a rename, or a
+   * fixed version); without it, the local copy as it is now is sent.
+   */
+  async resolve(mutationId: string, kind: ResolutionKind, payload?: Payload): Promise<string | undefined> {
+    const choice =
+      kind === "keepMine" ? (payload === undefined ? { kind } : { kind, payload }) : ({ kind } as { kind: "keepTheirs" | "keepBoth" | "useExisting" });
+    const result = await this.engine.resolve(mutationId, choice);
+    this.syncNow();
+    return result.newEntityId;
   }
 
   saveExercise(id: string, data: ExercisePayload): Promise<void> {

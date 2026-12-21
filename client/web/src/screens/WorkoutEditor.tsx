@@ -1,17 +1,10 @@
 import { useState } from "react";
-import type { ExerciseType, SetValues, WorkoutPayload, WorkoutSet } from "@workout-tracker/sync-core";
-import { blankSet, FIELD_LABELS, SET_FIELDS, weightLabel, type Errors, type SetField } from "../domain";
+import type { ExerciseType, WorkoutPayload, WorkoutSet } from "@workout-tracker/sync-core";
+import { blankSet, FIELD_LABELS, SET_FIELDS, SET_TYPES, weightLabel, type Errors, type SetField } from "../domain";
 import type { Exercise } from "../data/app-data";
 import { useLive } from "../data/hooks";
 import { formatClock, NumberInput } from "../ui/NumberInput";
 import { ExercisePicker } from "./ExercisePicker";
-
-const SET_TYPES: { value: SetValues["set_type"]; short: string; label: string }[] = [
-  { value: "normal", short: "", label: "Working set" },
-  { value: "warmup", short: "W", label: "Warm-up" },
-  { value: "dropset", short: "D", label: "Drop set" },
-  { value: "failure", short: "F", label: "To failure" },
-];
 
 interface Props {
   value: WorkoutPayload;

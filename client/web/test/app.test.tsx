@@ -5,7 +5,9 @@ import { App } from "../src/App";
 
 /** The API, enough for these screens: auth, catalog, and an empty sync server. */
 function fakeApi() {
-  const pushed: unknown[] = [];
+  const pushed: { mutation_id: string; entity: string; op: string; payload?: unknown }[] = [];
+  /** Answers one mutation instead of applying it. Return undefined to apply it. */
+  const override: { result?: (m: { mutation_id: string; entity: string; entity_id: string; payload?: unknown }) => unknown } = {};
   const handler = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -25,13 +27,16 @@ function fakeApi() {
     if (url.endsWith("/api/v1/health")) return json(200, { status: "UP" });
     if (url.includes("/api/v1/sync/changes")) return json(200, { changes: [], cursor: 0, has_more: false, server_time: "" });
     if (url.endsWith("/api/v1/sync/mutations")) {
-      const body = JSON.parse(String(init?.body)) as { mutations: { mutation_id: string }[] };
+      const body = JSON.parse(String(init?.body)) as { mutations: (typeof pushed[number] & { entity_id: string })[] };
       pushed.push(...body.mutations);
-      return json(200, { results: body.mutations.map((m) => ({ mutation_id: m.mutation_id, status: "APPLIED", entity_version: 1 })), server_time: "" });
+      return json(200, {
+        results: body.mutations.map((m) => override.result?.(m) ?? { mutation_id: m.mutation_id, status: "APPLIED", entity_version: 1 }),
+        server_time: "",
+      });
     }
     return json(404, { title: "Not found" });
   });
-  return { handler, pushed };
+  return { handler, pushed, override };
 }
 
 describe("App", () => {
@@ -143,5 +148,99 @@ describe("App", () => {
     await user.type(name, "Heavy bench");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findByRole("link", { name: /Heavy bench/ })).textContent).toContain("2 sets");
+  });
+
+  it("builds a routine and starts a workout from it with the planned sets", async () => {
+    Object.defineProperty(window, "confirm", { value: vi.fn(() => true), configurable: true });
+    const user = userEvent.setup();
+    await signUp(user);
+
+    await user.click(screen.getByRole("link", { name: "Routines" }));
+    expect(await screen.findByText("No routines yet.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "New routine" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByText("Name is required")).toBeTruthy();
+    await user.type(screen.getByLabelText("Routine name"), "Push day");
+
+    await user.click(screen.getByRole("button", { name: "+ Add exercises" }));
+    const picker = await screen.findByRole("dialog", { name: "Add exercises" });
+    await user.click(within(picker).getByRole("button", { name: /Bench Press \(Barbell\)/ }));
+    await user.click(within(picker).getByRole("button", { name: "Add 1 exercise" }));
+
+    const card = screen.getByRole("region", { name: "Bench Press (Barbell)" });
+    // Three empty planned sets to start with.
+    expect(within(card).getByLabelText("Set 3 kg")).toBeTruthy();
+    await user.click(within(card).getByRole("button", { name: "Remove set 3" }));
+    await user.type(within(card).getByLabelText("Set 1 kg"), "60");
+    await user.type(within(card).getByLabelText("Set 1 Reps"), "8");
+    await user.type(within(card).getByLabelText("Rest"), "90");
+    await user.tab();
+    expect((within(card).getByLabelText("Rest") as HTMLInputElement).value).toBe("1:30");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    const row = (await screen.findByText("Push day")).closest("li")!;
+    expect(within(row).getByText("Bench Press (Barbell)")).toBeTruthy();
+    await waitFor(() => expect(api.pushed.some((m) => m.entity === "routine")).toBe(true), { timeout: 4000 });
+    const routine = api.pushed.find((m) => m.entity === "routine")!;
+    expect(routine.payload).toMatchObject({
+      name: "Push day",
+      exercises: [{ rest_seconds: 90, planned_sets: [{ weight_kg: 60, reps: 8 }, { weight_kg: null, reps: null }] }],
+    });
+
+    await user.click(within(row).getByRole("button", { name: "Start workout" }));
+    expect(await screen.findByText("In progress")).toBeTruthy();
+    const logged = screen.getByRole("region", { name: "Bench Press (Barbell)" });
+    expect((within(logged).getByLabelText("Set 1 kg") as HTMLInputElement).value).toBe("60");
+    expect((within(logged).getByLabelText("Set 2 kg") as HTMLInputElement).value).toBe("");
+    const draft = JSON.parse(localStorage.getItem("wt.draft.u1")!);
+    expect(draft.data.name).toBe("Push day");
+    expect(draft.data.routine_id).toBe((routine as unknown as { entity_id: string }).entity_id);
+  });
+
+  it("parks a conflicting edit for review and keeps the user's version on request", async () => {
+    const user = userEvent.setup();
+    await signUp(user);
+
+    let conflicted = false;
+    api.override.result = (m) => {
+      if (m.entity !== "exercise" || conflicted) return undefined;
+      conflicted = true;
+      return {
+        mutation_id: m.mutation_id,
+        status: "CONFLICT",
+        conflict: {
+          reason: "already_exists",
+          server_version: 3,
+          server_entity: {
+            id: m.entity_id,
+            version: 3,
+            deleted: false,
+            updated_at: "2026-12-01T10:00:00Z",
+            data: { ...(m.payload as object), name: "Landmine Press (Other)" },
+          },
+        },
+      };
+    };
+
+    await user.click(screen.getByRole("link", { name: "Exercises" }));
+    await user.click(await screen.findByRole("button", { name: "New exercise" }));
+    const form = screen.getByRole("heading", { name: "New exercise" }).closest("form")!;
+    await user.type(within(form).getByLabelText("Name"), "Landmine Press");
+    await user.click(within(form).getByRole("button", { name: "Save" }));
+
+    // The sync pill turns into the way in.
+    await user.click(await screen.findByRole("button", { name: /1 to review/ }, { timeout: 4000 }));
+    const card = (await screen.findByText(/changed on another device/)).closest("li")!;
+    const compare = card.querySelector("dl.compare")!;
+    expect(within(compare as HTMLElement).getByText("Landmine Press")).toBeTruthy();
+    expect(within(compare as HTMLElement).getByText("Landmine Press (Other)")).toBeTruthy();
+
+    await user.click(within(card).getByRole("button", { name: "Keep my version" }));
+    expect(await screen.findByText("Nothing to review.")).toBeTruthy();
+    await waitFor(() => expect(api.pushed.filter((m) => m.entity === "exercise")).toHaveLength(2));
+    const retry = api.pushed.filter((m) => m.entity === "exercise")[1]!;
+    expect(retry.mutation_id).not.toBe(api.pushed[0]!.mutation_id);
+    expect(retry).toMatchObject({ op: "update", payload: { name: "Landmine Press" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: /Synced/ })).toBeTruthy());
   });
 });
