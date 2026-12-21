@@ -311,3 +311,16 @@ describe("defaultLocks", () => {
     }
   });
 });
+
+describe("SyncEngine.whenIdle", () => {
+  it("waits for a running sync without starting another", async () => {
+    const { engine, server } = setup();
+    await engine.whenIdle();
+    expect(server.pullCalls).toBe(0);
+    await engine.save("exercise", EX1, exercise());
+    const running = engine.sync();
+    await engine.whenIdle();
+    expect(server.rows.has(EX1)).toBe(true);
+    await running;
+  });
+});

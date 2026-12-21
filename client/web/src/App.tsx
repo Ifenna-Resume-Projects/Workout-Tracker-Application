@@ -4,7 +4,9 @@ import { AppData } from "./data/app-data";
 import { AppDataContext, useSyncStatus } from "./data/hooks";
 import { match, navigate, usePath } from "./router";
 import { AuthScreen } from "./screens/Auth";
+import { EditWorkoutScreen } from "./screens/EditWorkout";
 import { ExercisesScreen } from "./screens/Exercises";
+import { LogWorkoutScreen } from "./screens/LogWorkout";
 import { HistoryScreen } from "./screens/History";
 import { localSession, loadUser, saveUser, type SignedInUser } from "./session";
 import { SyncPill } from "./ui/SyncPill";
@@ -19,14 +21,14 @@ export function App() {
     let open: AppData | null = null;
     let cancelled = false;
     void AppData.open(user).then((d) => {
-      if (cancelled) return d.close();
+      if (cancelled) return void d.close();
       open = d;
       d.start();
       setData(d);
     });
     return () => {
       cancelled = true;
-      open?.close();
+      void open?.close();
       setData(null);
     };
   }, [user]);
@@ -96,6 +98,9 @@ function Shell({ onSignOut, onExpired }: { onSignOut(): void; onExpired(): void 
 
 function route(path: string) {
   if (match("/exercises", path)) return <ExercisesScreen />;
+  if (match("/log", path)) return <LogWorkoutScreen />;
+  const workout = match("/workout/:id", path);
+  if (workout?.id) return <EditWorkoutScreen key={workout.id} id={workout.id} />;
   if (match("/", path)) return <HistoryScreen />;
   return (
     <div className="card empty">

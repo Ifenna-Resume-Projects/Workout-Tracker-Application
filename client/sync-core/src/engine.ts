@@ -92,6 +92,11 @@ export class SyncEngine {
     return this.current;
   }
 
+  /** Resolves once no sync is running, without starting one. Await it before closing the store. */
+  async whenIdle(): Promise<void> {
+    while (this.running !== null) await this.running.catch(() => undefined);
+  }
+
   /** Calls `listener` with every new status. Returns a function that unsubscribes. */
   subscribe(listener: (status: SyncStatus) => void): () => void {
     this.statusListeners.add(listener);

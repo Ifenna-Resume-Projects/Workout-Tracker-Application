@@ -95,8 +95,10 @@ wraps sync-core for the screens. Each user gets their own IndexedDB database. Se
 `VITE_API_URL` at build time when the API is on another origin, and list the site's origin in
 the backend's `ALLOWED_ORIGINS`.
 
-So far: sign up and sign in, history, the exercise library (built-in and custom), and a sync
-status pill. Logging workouts comes next.
+So far: sign up and sign in; logging a workout live (timer, exercise picker, sets laid out by
+exercise type, last session's numbers alongside, a draft kept in localStorage until you
+finish); editing and deleting past workouts; history; the exercise library (built-in and
+custom); and a sync status pill. Routines and the conflict screen come next.
 
 ## Client sync core
 
