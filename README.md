@@ -57,6 +57,8 @@ depend on review.
   `POST /api/v1/sync/mutations`, which applies offline changes, and
   `GET /api/v1/sync/changes`, a cursor-paged feed of everything that changed after a given
   point, tombstones included. Both follow [docs/sync-protocol.md](docs/sync-protocol.md).
+  `GET /api/v1/catalog/exercises` lists 64 built-in exercises with fixed IDs, cached with an
+  ETag.
 - **Client:** `client/sync-core` pushes the queue, then pulls changes from other devices into
   the local store without touching entities that still have unsent changes.
 

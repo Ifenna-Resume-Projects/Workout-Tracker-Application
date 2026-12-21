@@ -8,6 +8,7 @@ import dev.ifenna.workouttracker.application.auth.RefreshTokenStore;
 import dev.ifenna.workouttracker.application.auth.UserStore;
 import dev.ifenna.workouttracker.application.common.TransactionRunner;
 import dev.ifenna.workouttracker.application.sync.ChangeFeed;
+import dev.ifenna.workouttracker.application.sync.ExerciseCatalog;
 import dev.ifenna.workouttracker.application.sync.IdempotentRequests;
 import dev.ifenna.workouttracker.application.sync.SyncPorts;
 import dev.ifenna.workouttracker.application.sync.SyncService;
@@ -62,6 +63,11 @@ class ApplicationConfig {
             SyncPorts.Records records,
             TransactionRunner transactions) {
         return new ChangeFeed(changes, new SyncPorts.Stores(users, ledger, exercises, routines, workouts, records), transactions);
+    }
+
+    @Bean
+    ExerciseCatalog exerciseCatalog(SyncPorts.Exercises exercises, TransactionRunner transactions) {
+        return new ExerciseCatalog(exercises, transactions);
     }
 
     @Bean

@@ -129,6 +129,43 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
 
+  /catalog/exercises:
+    get:
+      operationId: listBuiltInExercises
+      summary: The built-in exercises every user can reference
+      description: |
+        Sorted by name, ignoring case. IDs never change, so clients can store them in workouts
+        and routines. The list changes only with a server release. Revalidate with
+        If-None-Match; an unchanged list is a 304 with no body.
+      parameters:
+        - name: If-None-Match
+          in: header
+          schema: { type: string }
+      responses:
+        "200":
+          description: The catalog.
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [exercises]
+                properties:
+                  exercises:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/ExercisePayload"
+                        - type: object
+                          required: [id]
+                          properties:
+                            id: { type: string, format: uuid }
+        "304":
+          description: Unchanged since the ETag given in If-None-Match.
+        "401":
+          description: Missing or expired access token.
+
 components:
   securitySchemes:
     bearerAuth:

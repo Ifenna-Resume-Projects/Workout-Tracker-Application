@@ -62,6 +62,9 @@ public final class SyncPorts {
         /** The user's live exercise with this name, ignoring case. */
         Optional<Stored<ExerciseData>> findLiveByName(UUID userId, String name);
 
+        /** Every built-in exercise, by name ignoring case, in the same order on any database locale. */
+        java.util.List<Stored<ExerciseData>> builtIns();
+
         /** Whether any workout has sets of it. */
         boolean hasHistory(UUID exerciseId);
 
