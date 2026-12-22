@@ -48,7 +48,7 @@ public class SyncJson {
 
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
     private static final Set<String> EXERCISE_FIELDS = Set.of("name", "exercise_type", "equipment", "primary_muscle");
-    private static final Set<String> ROUTINE_FIELDS = Set.of("name", "notes", "exercises");
+    private static final Set<String> ROUTINE_FIELDS = Set.of("name", "notes", "folder", "exercises");
     private static final Set<String> ROUTINE_EXERCISE_FIELDS =
             Set.of("exercise_id", "superset_group", "rest_seconds", "notes", "planned_sets");
     private static final Set<String> WORKOUT_FIELDS =
@@ -117,7 +117,8 @@ public class SyncJson {
                     r.string(e, path, "notes", true),
                     planned));
         }
-        return new RoutineData(r.string(p, "", "name", true), r.string(p, "", "notes", true), exercises);
+        // folder is optional: clients from before folders existed don't send it.
+        return new RoutineData(r.string(p, "", "name", true), r.string(p, "", "notes", true), r.string(p, "", "folder", false), exercises);
     }
 
     private WorkoutData workout(JsonReader r, JsonNode p) {
@@ -176,7 +177,7 @@ public class SyncJson {
                     .put("equipment", e.equipment().wireName())
                     .put("primary_muscle", e.primaryMuscle().wireName());
             case RoutineData r -> {
-                node.put("name", r.name()).put("notes", r.notes());
+                node.put("name", r.name()).put("notes", r.notes()).put("folder", r.folder());
                 ArrayNode exercises = node.putArray("exercises");
                 for (RoutineExercise e : r.exercises()) {
                     ObjectNode item = exercises.addObject()

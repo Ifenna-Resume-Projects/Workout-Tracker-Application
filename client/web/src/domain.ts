@@ -103,6 +103,7 @@ export function validateExercise(data: ExercisePayload): Errors {
 export function validateRoutine(data: RoutinePayload): Errors {
   const errors: Errors = {};
   checkText(errors, "/name", data.name, 1, 100, "Name");
+  if (data.folder != null) checkText(errors, "/folder", data.folder, 1, 50, "Folder");
   if ([...data.notes].length > 5000) errors["/notes"] = "Notes must be at most 5000 characters";
   if (data.exercises.length > 100) errors["/exercises"] = "At most 100 exercises";
   data.exercises.forEach((exercise, e) => {
@@ -113,6 +114,24 @@ export function validateRoutine(data: RoutinePayload): Errors {
     exercise.planned_sets.forEach((set, s) => validateSetValues(errors, `${path}/planned_sets/${s}`, set, undefined));
   });
   return errors;
+}
+
+/** Where routines without a folder are listed. */
+export const NO_FOLDER = "My routines";
+
+/**
+ * Routines grouped by folder for the list: "My routines" (no folder) first, then the folders
+ * by name. An empty "My routines" is left out when there are other folders.
+ */
+export function byFolder<T extends { data: RoutinePayload }>(routines: T[]): { folder: string; routines: T[] }[] {
+  const groups = new Map<string, T[]>();
+  for (const routine of routines) {
+    const folder = routine.data.folder ?? NO_FOLDER;
+    groups.set(folder, [...(groups.get(folder) ?? []), routine]);
+  }
+  const folders = [...groups.keys()].filter((f) => f !== NO_FOLDER).sort((a, b) => a.localeCompare(b));
+  const mine = groups.get(NO_FOLDER) ?? [];
+  return [...(mine.length > 0 || folders.length === 0 ? [{ folder: NO_FOLDER, routines: mine }] : []), ...folders.map((folder) => ({ folder, routines: groups.get(folder)! }))];
 }
 
 /** Rest after a set when the routine doesn't say: 90 seconds. */

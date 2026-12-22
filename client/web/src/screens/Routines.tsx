@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ExerciseType, RoutinePayload, SetValues } from "@workout-tracker/sync-core";
-import { fieldLabel, SET_FIELDS, SET_TYPES, validateRoutine, weightLabel, type Errors } from "../domain";
+import { byFolder, fieldLabel, NO_FOLDER, SET_FIELDS, SET_TYPES, validateRoutine, weightLabel, type Errors } from "../domain";
 import type { AppData } from "../data/app-data";
 import { loadDraft, newDraft, saveDraft } from "../data/drafts";
 import { useAppData, useLive } from "../data/hooks";
@@ -59,29 +59,34 @@ export function RoutinesScreen() {
           <p className="muted">Save the exercises and sets you repeat, then start a workout from them in one tap.</p>
         </div>
       ) : (
-        <ul className="list">
-          {routines.map(({ id, data: routine, status }) => (
-            <li key={id} className="card stack routine-row">
-              <div className="row between">
-                <a href={`#/routine/${id}`}>
-                  <strong>{routine.name}</strong>
-                </a>
-                {status !== "synced" ? <span className={`badge badge-${status}`}>{status === "pending" ? "Not synced" : "Needs review"}</span> : null}
-              </div>
-              <div className="muted small clip">
-                {routine.exercises.map((e) => exercises?.get(e.exercise_id)?.data.name ?? "Exercise").join(" · ") || "No exercises"}
-              </div>
-              <div className="row">
-                <button type="button" className="primary grow" disabled={routine.exercises.length === 0} onClick={() => startFromRoutine(data, id, routine, typeOf)}>
-                  Start workout
-                </button>
-                <button type="button" aria-label={`Edit ${routine.name}`} onClick={() => navigate(`/routine/${id}`)}>
-                  Edit
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
+        byFolder(routines).map(({ folder, routines: group }) => (
+          <section key={folder} className="stack">
+            <h2 className="folder-heading">{folder}</h2>
+            <ul className="list">
+              {group.map(({ id, data: routine, status }) => (
+                <li key={id} className="card stack routine-row">
+                  <div className="row between">
+                    <a href={`#/routine/${id}`}>
+                      <strong>{routine.name}</strong>
+                    </a>
+                    {status !== "synced" ? <span className={`badge badge-${status}`}>{status === "pending" ? "Not synced" : "Needs review"}</span> : null}
+                  </div>
+                  <div className="muted small clip">
+                    {routine.exercises.map((e) => exercises?.get(e.exercise_id)?.data.name ?? "Exercise").join(" · ") || "No exercises"}
+                  </div>
+                  <div className="row">
+                    <button type="button" className="primary grow" disabled={routine.exercises.length === 0} onClick={() => startFromRoutine(data, id, routine, typeOf)}>
+                      Start workout
+                    </button>
+                    <button type="button" aria-label={`Edit ${routine.name}`} onClick={() => navigate(`/routine/${id}`)}>
+                      Edit
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
       )}
     </section>
   );
@@ -94,6 +99,7 @@ export function RoutineEditScreen({ id }: { id: string }) {
   const isNew = id === "new";
   const stored = useLive((d) => (isNew ? Promise.resolve(undefined) : d.routine(id)), [id]);
   const exercises = useLive((d) => d.exercises());
+  const folders = useLive((d) => d.routines().then((all) => [...new Set(all.flatMap((r) => (r.data.folder ? [r.data.folder] : [])))].sort()));
   const [form, setForm] = useState<RoutinePayload | null>(isNew ? { name: "", notes: "", exercises: [] } : null);
   const [errors, setErrors] = useState<Errors>({});
   const [picking, setPicking] = useState(false);
@@ -133,7 +139,10 @@ export function RoutineEditScreen({ id }: { id: string }) {
 
   async function save(): Promise<string | null> {
     if (form === null) return null;
-    const clean = { ...form, name: form.name.trim() };
+    const folder = form.folder?.trim() || null;
+    // No folder is sent as no field, which servers from before folders also accept.
+    const { folder: _, ...rest } = form;
+    const clean: RoutinePayload = { ...rest, name: form.name.trim(), ...(folder === null ? {} : { folder }) };
     const found = validateRoutine(clean);
     setErrors(found);
     if (Object.keys(found).length > 0) return null;
@@ -178,6 +187,18 @@ export function RoutineEditScreen({ id }: { id: string }) {
       </div>
       <Field label="Routine name" error={errors["/name"]}>
         {(c) => <input {...c} value={form.name} maxLength={100} placeholder="Push day" onChange={(e) => change({ ...form, name: e.target.value })} />}
+      </Field>
+      <Field label="Folder" error={errors["/folder"]}>
+        {(c) => (
+          <>
+            <input {...c} value={form.folder ?? ""} maxLength={50} placeholder={NO_FOLDER} list="routine-folders" onChange={(e) => change({ ...form, folder: e.target.value })} />
+            <datalist id="routine-folders">
+              {(folders ?? []).map((f) => (
+                <option key={f} value={f} />
+              ))}
+            </datalist>
+          </>
+        )}
       </Field>
       {form.exercises.map((exercise, i) => {
         const type = typeOf(exercise.exercise_id);

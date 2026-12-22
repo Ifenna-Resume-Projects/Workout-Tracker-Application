@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WorkoutPayload } from "@workout-tracker/sync-core";
-import { blankSet, fillForDone, formatDuration, humanize, onlyDoneSets, validateExercise, validateRoutine, validateWorkout, volumeKg } from "../src/domain";
+import { blankSet, byFolder, fillForDone, formatDuration, humanize, onlyDoneSets, validateExercise, validateRoutine, validateWorkout, volumeKg } from "../src/domain";
 
 const EX = "e1";
 function workout(sets: Partial<WorkoutPayload["exercises"][number]["sets"][number]>[]): WorkoutPayload {
@@ -120,5 +120,22 @@ describe("pagesHeaders", () => {
     expect(pagesHeaders("https://api.example.test/")).toContain("connect-src 'self' https://api.example.test;");
     expect(pagesHeaders(undefined)).toContain("connect-src 'self';");
     expect(() => pagesHeaders("http://api.example.test")).toThrow(/must be https/);
+  });
+});
+
+describe("byFolder", () => {
+  const r = (name: string, folder?: string | null) => ({ data: { name, notes: "", exercises: [], ...(folder === undefined ? {} : { folder }) } });
+
+  it("lists my routines first, then folders by name", () => {
+    const groups = byFolder([r("A", "Default routines"), r("B"), r("C", null), r("D", "Arms")]);
+    expect(groups.map((g) => [g.folder, g.routines.map((x) => x.data.name)])).toEqual([
+      ["My routines", ["B", "C"]],
+      ["Arms", ["D"]],
+      ["Default routines", ["A"]],
+    ]);
+  });
+
+  it("leaves out an empty My routines when there are folders", () => {
+    expect(byFolder([r("A", "Default routines")]).map((g) => g.folder)).toEqual(["Default routines"]);
   });
 });
