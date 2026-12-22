@@ -48,8 +48,9 @@ class StarterRoutinesIT extends IntegrationTest {
                         .as(exercise.toString()).isTrue();
             }
         }
-        assertThat(names).containsExactly("Day 1: Push", "Day 2: Pull", "Day 3: Legs");
-        assertThat(seqs).containsExactly(1L, 2L, 3L);
+        assertThat(names).containsExactly(
+                "Day 1: Push A", "Day 2: Pull A", "Day 3: Legs A", "Day 4: Push B", "Day 5: Pull B", "Day 6: Legs B");
+        assertThat(seqs).containsExactly(1L, 2L, 3L, 4L, 5L, 6L);
     }
 
     private boolean isBuiltIn(UUID id) {

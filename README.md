@@ -108,10 +108,13 @@ Screens:
   set to log it and start the rest timer (the routine's rest time, otherwise 90 s, with −15,
   +15 and Skip). Only ticked sets are saved on Finish; the rest are left out after a confirm.
 - **History,** and editing or deleting past workouts.
+- **kg or lb:** a dropdown in the top bar. Weights are always stored and synced in kg; the
+  setting (per device) only changes what is shown and typed, so switching never rewrites history.
 - **Routines:** exercises with planned sets (any value may be left open) and rest times.
   Starting one opens a workout laid out like it, linked through `routine_id`.
-  New accounts start with a push/pull/legs split (Day 1: Push, Day 2: Pull, Day 3: Legs),
-  modelled on Chris Bumstead's; see `domain/routine/StarterRoutines.java`.
+  New accounts start with a six-day push/pull/legs split (Push A, Pull A, Legs A, Push B,
+  Pull B, Legs B), modelled on Chris Bumstead's; see `domain/routine/StarterRoutines.java`.
+  Every routine, starter ones included, can be edited (Edit on the routine) or deleted.
 - **Exercise library:** built-in and custom.
 - **Review:** changes the server didn't accept as they were. Each shows both versions and
   only the choices that make sense for it (keep mine, use theirs, keep both, rename, use the

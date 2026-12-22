@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import type { ExerciseType, RoutinePayload, SetValues } from "@workout-tracker/sync-core";
-import { FIELD_LABELS, SET_FIELDS, SET_TYPES, validateRoutine, weightLabel, type Errors } from "../domain";
+import { fieldLabel, SET_FIELDS, SET_TYPES, validateRoutine, weightLabel, type Errors } from "../domain";
 import type { AppData } from "../data/app-data";
 import { loadDraft, newDraft, saveDraft } from "../data/drafts";
 import { useAppData, useLive } from "../data/hooks";
 import { navigate } from "../router";
 import { Field } from "../ui/Field";
 import { NumberInput } from "../ui/NumberInput";
+import { shownValue, storedValue, useWeightUnit } from "../ui/units";
 import { ExercisePicker } from "./ExercisePicker";
 
 /** Starts a workout laid out like the routine. Planned values become the sets' starting values. */
@@ -70,9 +71,14 @@ export function RoutinesScreen() {
               <div className="muted small clip">
                 {routine.exercises.map((e) => exercises?.get(e.exercise_id)?.data.name ?? "Exercise").join(" · ") || "No exercises"}
               </div>
-              <button type="button" className="primary" disabled={routine.exercises.length === 0} onClick={() => startFromRoutine(data, id, routine, typeOf)}>
-                Start workout
-              </button>
+              <div className="row">
+                <button type="button" className="primary grow" disabled={routine.exercises.length === 0} onClick={() => startFromRoutine(data, id, routine, typeOf)}>
+                  Start workout
+                </button>
+                <button type="button" aria-label={`Edit ${routine.name}`} onClick={() => navigate(`/routine/${id}`)}>
+                  Edit
+                </button>
+              </div>
             </li>
           ))}
         </ul>
@@ -92,6 +98,7 @@ export function RoutineEditScreen({ id }: { id: string }) {
   const [errors, setErrors] = useState<Errors>({});
   const [picking, setPicking] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const unit = useWeightUnit();
 
   useEffect(() => {
     if (!isNew && stored?.data && !stored.deleted && !dirty) setForm(stored.data as RoutinePayload);
@@ -117,6 +124,12 @@ export function RoutineEditScreen({ id }: { id: string }) {
     change({ ...form, exercises: form.exercises.map((e, k) => (k === i ? { ...e, ...patch } : e)) });
   const updateSet = (i: number, j: number, patch: Partial<SetValues>) =>
     updateExercise(i, { planned_sets: form.exercises[i]!.planned_sets.map((s, k) => (k === j ? { ...s, ...patch } : s)) });
+  const move = (i: number, by: number) => {
+    const next = [...form.exercises];
+    const [item] = next.splice(i, 1);
+    next.splice(i + by, 0, item!);
+    change({ ...form, exercises: next });
+  };
 
   async function save(): Promise<string | null> {
     if (form === null) return null;
@@ -174,9 +187,17 @@ export function RoutineEditScreen({ id }: { id: string }) {
           <section key={`${exercise.exercise_id}-${i}`} className="card exercise-card" aria-label={name}>
             <div className="row between">
               <h3>{name}</h3>
-              <button type="button" className="icon danger" aria-label={`Remove ${name}`} onClick={() => change({ ...form, exercises: form.exercises.filter((_, k) => k !== i) })}>
-                ×
-              </button>
+              <div className="row tight">
+                <button type="button" className="icon" aria-label={`Move ${name} up`} disabled={i === 0} onClick={() => move(i, -1)}>
+                  ↑
+                </button>
+                <button type="button" className="icon" aria-label={`Move ${name} down`} disabled={i === form.exercises.length - 1} onClick={() => move(i, 1)}>
+                  ↓
+                </button>
+                <button type="button" className="icon danger" aria-label={`Remove ${name}`} onClick={() => change({ ...form, exercises: form.exercises.filter((_, k) => k !== i) })}>
+                  ×
+                </button>
+              </div>
             </div>
             <table className="sets">
               <thead>
@@ -184,7 +205,7 @@ export function RoutineEditScreen({ id }: { id: string }) {
                   <th scope="col">Set</th>
                   {fields.map((f) => (
                     <th key={f} scope="col">
-                      {f === "weight_kg" ? weightLabel(type) : FIELD_LABELS[f]}
+                      {f === "weight_kg" ? weightLabel(type, unit) : fieldLabel(f)}
                     </th>
                   ))}
                   <th scope="col">
@@ -212,11 +233,11 @@ export function RoutineEditScreen({ id }: { id: string }) {
                       {fields.map((f) => (
                         <td key={f}>
                           <NumberInput
-                            value={set[f]}
-                            onValue={(v) => updateSet(i, j, { [f]: v })}
+                            value={shownValue(f, set[f], unit)}
+                            onValue={(v) => updateSet(i, j, { [f]: storedValue(f, v, unit) })}
                             format={f === "duration_seconds" ? "duration" : "number"}
                             placeholder="–"
-                            aria-label={`Set ${j + 1} ${FIELD_LABELS[f]}`}
+                            aria-label={`Set ${j + 1} ${fieldLabel(f, unit)}`}
                             aria-invalid={errors[`/exercises/${i}/planned_sets/${j}/${f}`] !== undefined}
                           />
                         </td>

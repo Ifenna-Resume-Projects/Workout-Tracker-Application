@@ -12,6 +12,7 @@ import { RoutineEditScreen, RoutinesScreen } from "./screens/Routines";
 import { HistoryScreen } from "./screens/History";
 import { localSession, loadUser, saveUser, type SignedInUser } from "./session";
 import { SyncPill } from "./ui/SyncPill";
+import { setWeightUnit, useWeightUnit } from "./ui/units";
 
 export function App() {
   const [user, setUser] = useState<SignedInUser | null>(loadUser);
@@ -69,6 +70,7 @@ export function App() {
 function Shell({ onSignOut, onExpired }: { onSignOut(): void; onExpired(): void }) {
   const path = usePath();
   const status = useSyncStatus();
+  const unit = useWeightUnit();
   useEffect(() => {
     if (status.phase === "signed_out") onExpired();
   }, [status.phase, onExpired]);
@@ -84,7 +86,13 @@ function Shell({ onSignOut, onExpired }: { onSignOut(): void; onExpired(): void 
         <a className="brand" href="#/">
           Workout Tracker
         </a>
-        <SyncPill />
+        <div className="row tight">
+          <select className="unit-select" aria-label="Weight unit" value={unit} onChange={(e) => setWeightUnit(e.target.value === "lb" ? "lb" : "kg")}>
+            <option value="kg">kg</option>
+            <option value="lb">lb</option>
+          </select>
+          <SyncPill />
+        </div>
       </header>
       <nav className="tabs">
         {tab("/", "History")}

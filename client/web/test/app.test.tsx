@@ -216,6 +216,43 @@ describe("App", () => {
     expect(draft.rest).toEqual({ b1: 90 });
   });
 
+  it("edits a saved routine from its Edit button, in pounds, storing kilograms", async () => {
+    const user = userEvent.setup();
+    await signUp(user);
+
+    await user.click(screen.getByRole("link", { name: "Routines" }));
+    await user.click(await screen.findByRole("button", { name: "New routine" }));
+    await user.type(screen.getByLabelText("Routine name"), "Pull day");
+    await user.click(screen.getByRole("button", { name: "+ Add exercises" }));
+    const picker = await screen.findByRole("dialog", { name: "Add exercises" });
+    await user.click(within(picker).getByRole("button", { name: /Bench Press \(Barbell\)/ }));
+    await user.click(within(picker).getByRole("button", { name: "Add 1 exercise" }));
+    await user.type(screen.getByLabelText("Set 1 kg"), "60");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    // Switch to pounds: stored kilograms are shown converted.
+    await user.selectOptions(screen.getByRole("combobox", { name: "Weight unit" }), "lb");
+    await user.click(await screen.findByRole("button", { name: "Edit Pull day" }));
+    const card = await screen.findByRole("region", { name: "Bench Press (Barbell)" });
+    expect((within(card).getByLabelText("Set 1 lb") as HTMLInputElement).value).toBe("132.28");
+    expect(within(card).getByRole("columnheader", { name: "lb" })).toBeTruthy();
+
+    await user.type(within(card).getByLabelText("Set 2 lb"), "225");
+    expect((within(card).getByLabelText("Set 2 lb") as HTMLInputElement).value).toBe("225");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("button", { name: "Edit Pull day" });
+
+    // Kilograms reach the server (edits not yet sent are merged into one).
+    await waitFor(
+      () =>
+        expect(api.pushed.filter((m) => m.entity === "routine").at(-1)?.payload).toMatchObject({
+          exercises: [{ planned_sets: [{ weight_kg: 60 }, { weight_kg: 102.058 }, { weight_kg: null }] }],
+        }),
+      { timeout: 4000 },
+    );
+    expect(localStorage.getItem("weight-unit")).toBe("lb");
+  });
+
   it("parks a conflicting edit for review and keeps the user's version on request", async () => {
     const user = userEvent.setup();
     await signUp(user);

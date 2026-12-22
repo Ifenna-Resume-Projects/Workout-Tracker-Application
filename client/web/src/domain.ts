@@ -1,3 +1,4 @@
+import type { WeightUnit } from "./ui/units";
 import type { ExercisePayload, ExerciseType, RoutinePayload, SetValues, WorkoutPayload, WorkoutSet } from "@workout-tracker/sync-core";
 
 // Mirrors the server's rules (backend domain/*), so mistakes show up while typing rather than
@@ -41,10 +42,16 @@ export const FIELD_LABELS: Record<SetField, string> = {
   distance_m: "Metres",
 };
 
-export function weightLabel(type: ExerciseType): string {
-  if (type === "weighted_bodyweight") return "+kg";
-  if (type === "assisted_bodyweight") return "−kg";
-  return "kg";
+/** The weight column's heading: "kg", or "+lb" for the extra weight on a weighted pull-up. */
+export function weightLabel(type: ExerciseType, unit: WeightUnit = "kg"): string {
+  if (type === "weighted_bodyweight") return `+${unit}`;
+  if (type === "assisted_bodyweight") return `−${unit}`;
+  return unit;
+}
+
+/** A field's name in labels and messages, with weight in the unit on screen. */
+export function fieldLabel(field: SetField, unit: WeightUnit = "kg"): string {
+  return field === "weight_kg" ? unit : FIELD_LABELS[field];
 }
 
 /** "upper_back" → "Upper back". */
@@ -76,6 +83,7 @@ function checkText(errors: Errors, path: string, value: string, min: number, max
 
 export function validateSetValues(errors: Errors, path: string, values: SetValues, type: ExerciseType | undefined): void {
   checkRange(errors, `${path}/weight_kg`, values.weight_kg, 0, 2000, 3);
+  if (errors[`${path}/weight_kg`]?.startsWith("Must be from")) errors[`${path}/weight_kg`] = "Must be from 0 to 2000 kg (4409 lb)";
   checkRange(errors, `${path}/reps`, values.reps, 1, 9999);
   checkRange(errors, `${path}/duration_seconds`, values.duration_seconds, 1, 86400);
   checkRange(errors, `${path}/distance_m`, values.distance_m, 0, 1_000_000, 2);

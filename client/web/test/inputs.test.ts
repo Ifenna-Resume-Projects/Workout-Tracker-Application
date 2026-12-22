@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { formatClock, parseClock } from "../src/ui/NumberInput";
 import { fromLocalInput, toLocalInput } from "../src/screens/EditWorkout";
 import { defaultName } from "../src/data/drafts";
+import { fromUnit, toUnit } from "../src/ui/units";
 
 describe("durations", () => {
   it("reads m:ss, h:mm:ss and bare seconds", () => {
@@ -30,5 +31,22 @@ describe("dates", () => {
   it("names a workout by time of day", () => {
     expect(defaultName(new Date(2026, 0, 1, 7))).toBe("Morning workout");
     expect(defaultName(new Date(2026, 0, 1, 18))).toBe("Evening workout");
+  });
+});
+
+describe("weight units", () => {
+  it("stores kilograms and shows pounds that round-trip what was typed", () => {
+    for (const lb of [2.5, 45, 135, 225, 315.5, 1000]) {
+      expect(toUnit(fromUnit(lb, "lb"), "lb")).toBe(lb);
+    }
+    expect(fromUnit(225, "lb")).toBe(102.058);
+    expect(toUnit(100, "lb")).toBe(220.46);
+  });
+
+  it("leaves kilograms, open values and invalid text alone", () => {
+    expect(fromUnit(102.5, "kg")).toBe(102.5);
+    expect(toUnit(102.5, "kg")).toBe(102.5);
+    expect(fromUnit(null, "lb")).toBeNull();
+    expect(fromUnit(Number.NaN, "lb")).toBeNaN();
   });
 });
