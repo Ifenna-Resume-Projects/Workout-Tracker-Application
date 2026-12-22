@@ -1,7 +1,7 @@
 # Deploying on free tiers
 
 ```
-browser ──> Cloudflare Pages (static web app)
+browser ──> Cloudflare Workers (static web app)
    │
    └──────> Render free web service (the API's Docker image) ──> Neon free Postgres
 ```
@@ -48,34 +48,38 @@ below). The web app keeps working offline meanwhile and syncs when the API answe
 
 Render deploys again on every push to `main` that touches `backend/` or `render.yaml`.
 
-## 3. Web app: Cloudflare Pages
+## 3. Web app: Cloudflare Workers (static assets)
 
-1. **Workers & Pages → Create → Pages → Connect to Git**, pick this repository.
+1. **Workers & Pages → Create → Import a repository**, pick this repository.
 2. Build settings:
 
    | Setting | Value |
    |---|---|
+   | Worker name | `workout-tracker-application` (must match `name` in `client/wrangler.jsonc`) |
    | Production branch | `main` |
    | Root directory | `client` |
    | Build command | `npm ci && npm run build --workspace web` |
-   | Build output directory | `web/dist` |
-   | Environment variable | `VITE_API_URL` = `https://<service>.onrender.com` |
+   | Deploy command | `npx wrangler deploy` |
+   | Non-production branch deploy command | `npx wrangler versions upload` |
+   | Build variable | `VITE_API_URL` = `https://<service>.onrender.com` |
 
-   The Node version comes from `client/.node-version`.
-3. Deploy. The site is at `https://<project>.pages.dev`.
+   The Node version comes from `client/.node-version`. `client/wrangler.jsonc` points wrangler
+   at `web/dist`; without it, wrangler tries to detect the app and refuses a folder that
+   holds two packages.
+3. Deploy. The site is at `https://<worker>.<account>.workers.dev`.
 
 The build writes `_headers` with a Content-Security-Policy that allows connections only to
 the site itself and `VITE_API_URL`, so changing the API's address needs a rebuild. To check a
 build against the policy locally: `VITE_API_URL=... npm run build --workspace web`, then
 `npx vite preview` in `client/web`, which sends the same policy.
 
-Preview deployments (one per pull request) get their own addresses, which the API's CORS
+Preview versions (one per pull request) get their own addresses, which the API's CORS
 setting doesn't list, so they can't reach the API. Add one to `ALLOWED_ORIGINS` to try it.
 
 ## 4. Connect them
 
-On Render, set `ALLOWED_ORIGINS` to the Pages address, such as
-`https://workout-tracker.pages.dev`. Several are comma-separated. Saving it redeploys.
+On Render, set `ALLOWED_ORIGINS` to the web app's address, such as
+`https://workout-tracker-application.<account>.workers.dev`. Several are comma-separated. Saving it redeploys.
 
 ## 5. Check it
 
@@ -83,7 +87,7 @@ On Render, set `ALLOWED_ORIGINS` to the Pages address, such as
   `npm run smoke --workspace sync-core -- https://<service>.onrender.com`. It signs up a
   throwaway `smoke-…` user, pushes, pulls and deletes, and prints each step. Run it once
   after the first deploy, not routinely: each run leaves an account behind.
-- **In the browser:** open the Pages site, create an account, log a workout, and check that
+- **In the browser:** open the web app, create an account, log a workout, and check that
   the sync pill says "Synced". Open the site in a second browser, sign in, and the workout
   arrives.
 - **Check the client address.** Rate limits per address are only as good as the address.
@@ -139,7 +143,7 @@ starts the image with the same memory limit.
   ignores migrations it doesn't know), so rolling back is safe only if the newer migrations
   were backward compatible: add columns and tables first, drop them a release later.
   Otherwise fix forward with a new migration.
-- **Web app:** Pages → the project → Deployments → an earlier one → Rollback.
+- **Web app:** Workers & Pages → the Worker → Deployments → an earlier version → Rollback.
 - **Secrets:** rotating `JWT_SECRET` expires access tokens only (15 minutes); clients refresh
   them without signing out. Rotating the database password means updating it on Neon and
   Render together.

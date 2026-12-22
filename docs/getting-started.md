@@ -100,7 +100,7 @@ Three free accounts, about 30 minutes. The order matters: the API needs the data
 details, and then the API needs to know the web app's address.
 
 ```
-Neon (database)  ──values──>  Render (API)  <──address──  Cloudflare Pages (web app)
+Neon (database)  ──values──>  Render (API)  <──address──  Cloudflare Workers (web app)
                                    │                            │
                                    └──── its address goes ─────>┘
 ```
@@ -113,8 +113,8 @@ Neon (database)  ──values──>  Render (API)  <──address──  Cloudf
 | Database name | Neon → Connect | Render → `DATABASE_URL` (inside a JDBC URL) |
 | Database role (user) | Neon → Connect | Render → `DATABASE_USERNAME` |
 | Database password | Neon → Connect | Render → `DATABASE_PASSWORD` |
-| API address, e.g. `https://workout-tracker-api.onrender.com` | Render → your service's page | Cloudflare Pages → `VITE_API_URL` |
-| Web app address, e.g. `https://workout-tracker.pages.dev` | Cloudflare Pages → your project | Render → `ALLOWED_ORIGINS` |
+| API address, e.g. `https://workout-tracker-api.onrender.com` | Render → your service's page | Cloudflare → build variable `VITE_API_URL` |
+| Web app address, e.g. `https://workout-tracker-application.<account>.workers.dev` | Cloudflare → your Worker's page | Render → `ALLOWED_ORIGINS` |
 
 Render creates `JWT_SECRET` itself. `CLIENT_IP_HEADER` and `TRUSTED_PROXY_HOPS` are already
 set in [`render.yaml`](../render.yaml), and step 5 checks them.
@@ -213,28 +213,32 @@ The free service sleeps after 15 minutes without requests, and the next request 
 about 30 seconds. The web app keeps working offline meanwhile and syncs once the API
 answers.
 
-### Step 3: Cloudflare Pages (web app)
+### Step 3: Cloudflare Workers (web app)
+
+The web app is static files, which Cloudflare serves for free as a Worker with static assets.
+[`client/wrangler.jsonc`](../client/wrangler.jsonc) tells Cloudflare what to deploy.
 
 1. Go to https://dash.cloudflare.com and sign up.
-2. Open **Workers & Pages** → **Create** → the **Pages** tab → **Connect to Git** (also
-   labeled "Import an existing Git repository"). If you only see options for Workers, look
-   for the Pages tab or link on that screen.
+2. Open **Workers & Pages** → **Create** → **Import a repository** (Connect to Git).
 3. Connect GitHub, give access to the same repository, and select it.
 4. Set up the build:
 
    | Field | Value |
    |---|---|
-   | Project name | Anything, e.g. `workout-tracker`. It becomes your address: `https://workout-tracker.pages.dev` |
+   | Project (Worker) name | `workout-tracker-application`, the `name` in `client/wrangler.jsonc`. If you pick another name, change it there too. |
    | Production branch | `main` |
-   | Framework preset | None |
+   | Root directory (under **Advanced settings**) | `client` |
    | Build command | `npm ci && npm run build --workspace web` |
-   | Build output directory | `web/dist` |
-   | Root directory (under "Advanced" or "Root directory") | `client` |
-   | Environment variable | Name `VITE_API_URL`, value: the Render address from step 2.6, e.g. `https://workout-tracker-api.onrender.com`, with no trailing path |
+   | Deploy command | `npx wrangler deploy` |
+   | Non-production branch deploy command | `npx wrangler versions upload` (the default) |
+   | Build variable | Name `VITE_API_URL`, value: the Render address from step 2.6, e.g. `https://workout-tracker-api.onrender.com`, with no trailing path. It must be a **build** variable (Settings → Build → Variables and secrets), not a runtime one. |
 
    The Node version is picked up from `client/.node-version`.
-5. Click **Save and Deploy**. When it finishes, copy the address, e.g.
-   `https://workout-tracker.pages.dev`. **You'll need it in step 4.**
+5. Click **Deploy**. When it finishes, copy the address from the Worker's page, e.g.
+   `https://workout-tracker-application.<your-account>.workers.dev`. **You'll need it in step 4.**
+
+Cloudflare also builds each pull request and reports the result on GitHub as "Workers
+Builds".
 
 `VITE_API_URL` is built into the app and into its security policy (see
 [`client/web/headers.ts`](../client/web/headers.ts)). If the API's address ever changes,
@@ -243,7 +247,7 @@ change the variable and redeploy the web app.
 ### Step 4: connect the two
 
 1. On Render, open the service → **Environment**.
-2. Change `ALLOWED_ORIGINS` to your Pages address, e.g. `https://workout-tracker.pages.dev`,
+2. Change `ALLOWED_ORIGINS` to your web app's address, e.g. `https://workout-tracker-application.<account>.workers.dev`,
    exactly as the browser shows it: no trailing slash.
 3. Save. Render redeploys, which takes a few minutes.
 
@@ -257,7 +261,7 @@ Work through these in order. Each one has a clear pass or fail.
 | # | Do this | Pass |
 |---|---|---|
 | 1 | Open `<Render address>/api/v1/health` | `{"status":"ok"}` |
-| 2 | Open your Pages address and create an account | You land on an empty History |
+| 2 | Open your web app's address and create an account | You land on an empty History |
 | 3 | Log a workout and finish it | The pill at the top says **Synced** |
 | 4 | Open the site in another browser and sign in as the same user | The workout is there |
 | 5 | Go offline in developer tools, log a workout, go back online | It syncs by itself |
@@ -287,7 +291,7 @@ Work through these in order. Each one has a clear pass or fail.
 Send me:
 
 - **The Render address**, e.g. `https://workout-tracker-api.onrender.com`
-- **The Pages address**, e.g. `https://workout-tracker.pages.dev`
+- **The web app's address**, e.g. `https://workout-tracker-application.<account>.workers.dev`
 - **For anything that fails:** the step number, what you saw, and the matching lines
   from Render → **Logs** or from the browser console (developer tools → Console).
 
@@ -306,7 +310,7 @@ instead. Say so and I'll tell you exactly which token, with the narrowest permis
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | Render deploy fails with a database or "Connection" error in the logs | A wrong database value, or the `-pooler` host | Recheck step 1.3–1.4; edit under Environment |
-| Signing in says "Can't reach the server" and the console shows a CORS error | `ALLOWED_ORIGINS` doesn't match the Pages address exactly | Step 4; no trailing slash, `https://` included |
-| The console shows "Refused to connect … Content Security Policy" | `VITE_API_URL` is wrong, or the API's address changed | Fix it in Pages → Settings → Variables, then redeploy |
+| Signing in says "Can't reach the server" and the console shows a CORS error | `ALLOWED_ORIGINS` doesn't match the web app's address exactly | Step 4; no trailing slash, `https://` included |
+| The console shows "Refused to connect … Content Security Policy" | `VITE_API_URL` is wrong, or the API's address changed | Fix the build variable in Cloudflare → Settings → Build, then redeploy |
 | The first request after a while takes ~30 s | Render's free service was asleep | Expected; the app retries by itself |
 | `503` with "Database unavailable" right after a quiet period | Neon was waking up | Expected; clients retry after the `Retry-After` time |
