@@ -32,6 +32,8 @@ export interface SetValues {
 export interface RoutinePayload {
   name: string;
   notes: string;
+  /** Groups routines on screen ("Default routines"). Absent or null: no folder. */
+  folder?: string | null;
   exercises: {
     exercise_id: string;
     superset_group: number | null;

@@ -404,8 +404,13 @@ change.
 
 **Starter routines.** Every new account starts with a six-day push/pull/legs split ("Day 1:
 Push A" to "Day 6: Legs B"; A days lead with chest, back width and quads, B days with
-shoulders, back thickness and hamstrings), modelled on the split Chris Bumstead has shared publicly. They
-are created on the server, so a user who signs in on two devices gets them once, not twice.
+shoulders, back thickness and hamstrings; 4 working sets per exercise), modelled on the split
+Chris Bumstead has shared publicly, in the folder "Default routines". They are created on the
+server, so a user who signs in on two devices gets them once, not twice.
+
+`folder` is an optional field of a routine (V4). The client lists routines by folder, with
+"My routines" for none. It leaves the field out when there is no folder, which servers from
+before folders also accept.
 
 | Step | Code |
 |---|---|
@@ -413,6 +418,7 @@ are created on the server, so a user who signs in on two devices gets them once,
 | 2. Registration calls an `AccountSetup` hook in the same transaction that creates the user | [`AuthService.register`](../backend/src/main/java/dev/ifenna/workouttracker/application/auth/AuthService.java), [`AccountSetup`](../backend/src/main/java/dev/ifenna/workouttracker/application/auth/AccountSetup.java) |
 | 3. Each routine is inserted with the next `change_seq`, exactly as if the user had pushed it | [`StarterRoutineSetup.prepare`](../backend/src/main/java/dev/ifenna/workouttracker/application/sync/StarterRoutineSetup.java) |
 | 4. The client's first pull brings them down like any other routine; the user can edit or delete them | section 4.5 |
+| 4a. Existing accounts get a new version of the set once: `users.starter_routines_version` records what each has, and on start the server upgrades the accounts below `StarterRoutines.VERSION`, one transaction each under the user's lock. Older starter routines the user never edited (version 1) are deleted (tombstones, so devices drop them); edited ones stay | [`StarterRoutineSetup.upgrade`](../backend/src/main/java/dev/ifenna/workouttracker/application/sync/StarterRoutineSetup.java), `ApplicationConfig.starterRoutineUpgrade` |
 | 5. Turned off with `STARTER_ROUTINES=false`; the integration tests turn it off so change numbers start at 1 | [`ApplicationConfig.authService`](../backend/src/main/java/dev/ifenna/workouttracker/config/ApplicationConfig.java), [`StarterRoutinesIT`](../backend/src/test/java/dev/ifenna/workouttracker/adapter/web/StarterRoutinesIT.java) |
 
 ### 4.10 Personal records (server side)

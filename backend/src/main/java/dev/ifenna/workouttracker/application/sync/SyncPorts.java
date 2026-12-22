@@ -30,6 +30,14 @@ public final class SyncPorts {
 
         /** The next value of the user's change counter, for the aggregate being written. */
         long nextChangeSeq(UUID userId);
+
+        /** Which version of the starter routines the account has (0: none). */
+        int starterRoutinesVersion(UUID userId);
+
+        void setStarterRoutinesVersion(UUID userId, int version);
+
+        /** Up to {@code limit} accounts whose starter routines are older than {@code version}. */
+        java.util.List<UUID> belowStarterRoutinesVersion(int version, int limit);
     }
 
     public interface Ledger {
@@ -72,7 +80,11 @@ public final class SyncPorts {
         Map<UUID, ExerciseType> findUsable(UUID userId, Collection<UUID> ids);
     }
 
-    public interface Routines extends AggregateStore<RoutineData> {}
+    public interface Routines extends AggregateStore<RoutineData> {
+
+        /** The user's routines, not deleted, with one of these exact names. */
+        java.util.List<Stored<RoutineData>> findLiveByNames(UUID userId, Collection<String> names);
+    }
 
     public interface Workouts extends AggregateStore<WorkoutData> {
 

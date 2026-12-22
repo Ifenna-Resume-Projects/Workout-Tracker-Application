@@ -199,6 +199,7 @@ describe("App", () => {
     expect(within(row).getByText("Bench Press (Barbell)")).toBeTruthy();
     await waitFor(() => expect(api.pushed.some((m) => m.entity === "routine")).toBe(true), { timeout: 4000 });
     const routine = api.pushed.find((m) => m.entity === "routine")!;
+    expect(routine.payload).not.toHaveProperty("folder");
     expect(routine.payload).toMatchObject({
       name: "Push day",
       exercises: [{ rest_seconds: 90, planned_sets: [{ weight_kg: 60, reps: 8 }, { weight_kg: null, reps: null }] }],
@@ -223,6 +224,7 @@ describe("App", () => {
     await user.click(screen.getByRole("link", { name: "Routines" }));
     await user.click(await screen.findByRole("button", { name: "New routine" }));
     await user.type(screen.getByLabelText("Routine name"), "Pull day");
+    await user.type(screen.getByLabelText("Folder"), "Back days");
     await user.click(screen.getByRole("button", { name: "+ Add exercises" }));
     const picker = await screen.findByRole("dialog", { name: "Add exercises" });
     await user.click(within(picker).getByRole("button", { name: /Bench Press \(Barbell\)/ }));
@@ -251,6 +253,9 @@ describe("App", () => {
       { timeout: 4000 },
     );
     expect(localStorage.getItem("weight-unit")).toBe("lb");
+    // Listed under its folder, and the folder reaches the server.
+    expect(screen.getByRole("heading", { name: "Back days" })).toBeTruthy();
+    expect(api.pushed.filter((m) => m.entity === "routine").at(-1)?.payload).toMatchObject({ folder: "Back days" });
   });
 
   it("parks a conflicting edit for review and keeps the user's version on request", async () => {

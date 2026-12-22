@@ -204,3 +204,4 @@ button.icon.subtle { background: none; border: none; color: var(--muted); width:
 .compare dd { margin: 0; }
 @media (max-width: 420px) { .tabs a { padding: 10px 8px; } }
 .unit-select { width: auto; padding: 6px 8px; }
+.folder-heading { font-size: 0.95rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin: 8px 0 0; }

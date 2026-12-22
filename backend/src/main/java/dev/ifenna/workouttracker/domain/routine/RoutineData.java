@@ -9,8 +9,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/** A workout template, as synced. Planned sets are targets, so they aren't checked against the exercise type. */
-public record RoutineData(String name, String notes, List<RoutineExercise> exercises) implements EntityData {
+/**
+ * A workout template, as synced. Planned sets are targets, so they aren't checked against the
+ * exercise type. {@code folder} groups routines on screen; null means none.
+ */
+public record RoutineData(String name, String notes, String folder, List<RoutineExercise> exercises) implements EntityData {
 
     public RoutineData {
         exercises = List.copyOf(exercises);
@@ -27,6 +30,9 @@ public record RoutineData(String name, String notes, List<RoutineExercise> exerc
     public List<ValidationError> validate() {
         Errors errors = new Errors();
         errors.text("/name", name, 1, 100);
+        if (folder != null) {
+            errors.text("/folder", folder, 1, 50);
+        }
         if (notes == null || Text.length(notes) > 5000) {
             errors.add("/notes", "must be at most 5000 characters");
         }

@@ -112,9 +112,11 @@ Screens:
   setting (per device) only changes what is shown and typed, so switching never rewrites history.
 - **Routines:** exercises with planned sets (any value may be left open) and rest times.
   Starting one opens a workout laid out like it, linked through `routine_id`.
-  New accounts start with a six-day push/pull/legs split (Push A, Pull A, Legs A, Push B,
-  Pull B, Legs B), modelled on Chris Bumstead's; see `domain/routine/StarterRoutines.java`.
-  Every routine, starter ones included, can be edited (Edit on the routine) or deleted.
+  Routines can sit in a folder, shown as sections ("My routines" for none). Every account gets
+  a six-day push/pull/legs split (Push A, Pull A, Legs A, Push B, Pull B, Legs B, 4 working
+  sets per exercise) in "Default routines", modelled on Chris Bumstead's; see
+  `domain/routine/StarterRoutines.java`. Every routine, default ones included, can be edited
+  (Edit on the routine), moved to another folder, or deleted.
 - **Exercise library:** built-in and custom.
 - **Review:** changes the server didn't accept as they were. Each shows both versions and
   only the choices that make sense for it (keep mine, use theirs, keep both, rename, use the

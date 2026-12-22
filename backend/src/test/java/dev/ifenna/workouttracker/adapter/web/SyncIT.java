@@ -379,6 +379,7 @@ class SyncIT extends IntegrationTest {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("name", "Pull day");
         payload.put("notes", "");
+        payload.put("folder", "Back days");
         payload.put("exercises", List.of(entry));
         pushOk(create("routine", routine, payload));
 

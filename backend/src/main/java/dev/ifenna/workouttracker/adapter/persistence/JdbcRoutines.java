@@ -41,12 +41,12 @@ class JdbcRoutines implements SyncPorts.Routines {
         if (ids.isEmpty()) {
             return List.of();
         }
-        record Root(UUID id, UUID userId, String name, String notes, int version, Instant updatedAt, Instant deletedAt) {}
+        record Root(UUID id, UUID userId, String name, String notes, String folder, int version, Instant updatedAt, Instant deletedAt) {}
         UUID[] array = Jdbc.array(ids);
-        List<Root> roots = jdbc.sql("SELECT id, user_id, name, notes, version, updated_at, deleted_at FROM routines WHERE id = ANY(?)")
+        List<Root> roots = jdbc.sql("SELECT id, user_id, name, notes, folder, version, updated_at, deleted_at FROM routines WHERE id = ANY(?)")
                 .param(array)
                 .query((rs, row) -> new Root(Jdbc.uuid(rs, "id"), Jdbc.uuid(rs, "user_id"), rs.getString("name"),
-                        rs.getString("notes"), rs.getInt("version"), Jdbc.instant(rs, "updated_at"), Jdbc.instant(rs, "deleted_at")))
+                        rs.getString("notes"), rs.getString("folder"), rs.getInt("version"), Jdbc.instant(rs, "updated_at"), Jdbc.instant(rs, "deleted_at")))
                 .list();
         Map<UUID, List<RoutineExercise>> children = new HashMap<>();
         jdbc.sql("""
@@ -60,14 +60,22 @@ class JdbcRoutines implements SyncPorts.Routines {
                 });
         return roots.stream()
                 .map(r -> new Stored<>(r.id(), r.userId(), r.version(), r.updatedAt(), r.deletedAt(),
-                        new RoutineData(r.name(), r.notes(), children.getOrDefault(r.id(), List.of()))))
+                        new RoutineData(r.name(), r.notes(), r.folder(), children.getOrDefault(r.id(), List.of()))))
                 .toList();
     }
 
     @Override
+    public List<Stored<RoutineData>> findLiveByNames(UUID userId, Collection<String> names) {
+        List<UUID> ids = jdbc.sql("SELECT id FROM routines WHERE user_id = ? AND deleted_at IS NULL AND name = ANY(?)")
+                .params(userId, names.toArray(String[]::new))
+                .query((rs, row) -> Jdbc.uuid(rs, "id")).list();
+        return findMany(ids);
+    }
+
+    @Override
     public void insert(UUID userId, UUID id, RoutineData data, long changeSeq) {
-        jdbc.sql("INSERT INTO routines (id, user_id, name, notes, change_seq) VALUES (?, ?, ?, ?, ?)")
-                .params(id, userId, data.name(), data.notes(), changeSeq).update();
+        jdbc.sql("INSERT INTO routines (id, user_id, name, notes, folder, change_seq) VALUES (?, ?, ?, ?, ?, ?)")
+                .params(id, userId, data.name(), data.notes(), data.folder(), changeSeq).update();
         insertChildren(id, data);
     }
 
@@ -75,9 +83,9 @@ class JdbcRoutines implements SyncPorts.Routines {
     public void replace(UUID id, RoutineData data, int newVersion, long changeSeq) {
         jdbc.sql("DELETE FROM routine_exercises WHERE routine_id = ?").param(id).update();
         jdbc.sql("""
-                UPDATE routines SET name = ?, notes = ?, version = ?, change_seq = ?, updated_at = now(), deleted_at = NULL
+                UPDATE routines SET name = ?, notes = ?, folder = ?, version = ?, change_seq = ?, updated_at = now(), deleted_at = NULL
                 WHERE id = ?""")
-                .params(data.name(), data.notes(), newVersion, changeSeq, id).update();
+                .params(data.name(), data.notes(), data.folder(), newVersion, changeSeq, id).update();
         insertChildren(id, data);
     }
 
