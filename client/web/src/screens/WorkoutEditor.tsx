@@ -1,9 +1,10 @@
 import { useState } from "react";
 import type { ExerciseType, WorkoutPayload, WorkoutSet } from "@workout-tracker/sync-core";
-import { blankSet, FIELD_LABELS, fillForDone, SET_FIELDS, SET_TYPES, weightLabel, type Errors, type SetField } from "../domain";
+import { blankSet, fieldLabel, fillForDone, SET_FIELDS, SET_TYPES, weightLabel, type Errors, type SetField } from "../domain";
 import type { Exercise } from "../data/app-data";
 import { useLive } from "../data/hooks";
 import { formatClock, NumberInput } from "../ui/NumberInput";
+import { shownValue, storedValue, toUnit, useWeightUnit, type WeightUnit } from "../ui/units";
 import { ExercisePicker } from "./ExercisePicker";
 
 interface Props {
@@ -23,6 +24,7 @@ export function WorkoutEditor({ value, onChange, errors, workoutId, done, onTogg
   const exercises = useLive((d) => d.exercises());
   const history = useLive((d) => d.workouts());
   const [picking, setPicking] = useState(false);
+  const unit = useWeightUnit();
 
   const typeOf = (id: string): ExerciseType => exercises?.get(id)?.data.exercise_type ?? "weight_reps";
   const previous = (exerciseId: string): WorkoutSet[] => {
@@ -106,7 +108,7 @@ export function WorkoutEditor({ value, onChange, errors, workoutId, done, onTogg
                   <th scope="col">Previous</th>
                   {fields.map((f) => (
                     <th key={f} scope="col">
-                      {f === "weight_kg" ? weightLabel(type) : FIELD_LABELS[f]}
+                      {f === "weight_kg" ? weightLabel(type, unit) : fieldLabel(f)}
                     </th>
                   ))}
                   {done ? (
@@ -141,17 +143,17 @@ export function WorkoutEditor({ value, onChange, errors, workoutId, done, onTogg
                           {kind.short || working}
                         </button>
                       </td>
-                      <td className="muted small">{describeSet(prior[s], fields)}</td>
+                      <td className="muted small">{describeSet(prior[s], fields, unit)}</td>
                       {fields.map((f) => {
                         const path = `/exercises/${e}/sets/${s}/${f}`;
                         return (
                           <td key={f}>
                             <NumberInput
-                              value={set[f]}
-                              onValue={(v) => updateSet(e, s, { [f]: v })}
+                              value={shownValue(f, set[f], unit)}
+                              onValue={(v) => updateSet(e, s, { [f]: storedValue(f, v, unit) })}
                               format={f === "duration_seconds" ? "duration" : "number"}
-                              placeholder={placeholder(prior[s], f)}
-                              aria-label={`Set ${s + 1} ${FIELD_LABELS[f]}`}
+                              placeholder={placeholder(prior[s], f, unit)}
+                              aria-label={`Set ${s + 1} ${fieldLabel(f, unit)}`}
                               aria-invalid={errors[path] !== undefined}
                               title={errors[path]}
                             />
@@ -192,7 +194,7 @@ export function WorkoutEditor({ value, onChange, errors, workoutId, done, onTogg
                 const message = errors[`/exercises/${e}/sets/${s}/${f}`];
                 return message ? (
                   <p key={`${s}-${f}`} className="field-error">
-                    Set {s + 1}, {FIELD_LABELS[f].toLowerCase()}: {message}
+                    Set {s + 1}, {fieldLabel(f, unit).toLowerCase()}: {message}
                   </p>
                 ) : null;
               }),
@@ -211,22 +213,22 @@ export function WorkoutEditor({ value, onChange, errors, workoutId, done, onTogg
   );
 }
 
-function describeSet(set: WorkoutSet | undefined, fields: SetField[]): string {
+function describeSet(set: WorkoutSet | undefined, fields: SetField[], unit: WeightUnit): string {
   if (set === undefined) return "–";
   return fields
     .map((f) => {
       const v = set[f];
       if (v === null) return "–";
       if (f === "duration_seconds") return formatClock(v);
-      if (f === "weight_kg") return `${v}kg`;
+      if (f === "weight_kg") return `${toUnit(v, unit)}${unit}`;
       if (f === "distance_m") return `${v}m`;
       return String(v);
     })
     .join(" × ");
 }
 
-function placeholder(set: WorkoutSet | undefined, field: SetField): string {
-  const v = set?.[field];
+function placeholder(set: WorkoutSet | undefined, field: SetField, unit: WeightUnit): string {
+  const v = shownValue(field, set?.[field] ?? null, unit);
   if (v === null || v === undefined) return field === "duration_seconds" ? "0:00" : "0";
   return field === "duration_seconds" ? formatClock(v) : String(v);
 }

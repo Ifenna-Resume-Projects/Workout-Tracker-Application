@@ -36,7 +36,7 @@ describe("validateWorkout", () => {
   it("checks ranges, decimals and RPE steps", () => {
     const errors = validateWorkout(workout([{ weight_kg: 2001, reps: 1.5, rpe: 8.2 }]), types);
     expect(errors).toEqual({
-      "/exercises/0/sets/0/weight_kg": "Must be from 0 to 2000",
+      "/exercises/0/sets/0/weight_kg": "Must be from 0 to 2000 kg (4409 lb)",
       "/exercises/0/sets/0/reps": "Must be a whole number",
       "/exercises/0/sets/0/rpe": "RPE is 6 to 10 in steps of 0.5",
     });

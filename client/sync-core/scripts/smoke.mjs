@@ -75,10 +75,10 @@ const b = await device("device-b");
 const remote = [];
 b.engine.onRemoteChange((keys) => remote.push(...keys));
 assert.equal((await b.engine.sync()).phase, "idle");
-// New accounts also start with the server's starter routines (Day 1: Push, and so on).
+// New accounts also start with the server's starter routines (Day 1: Push A, and so on).
 const ours = remote.filter((key) => !key.startsWith("routine:"));
 assert.deepEqual(ours.sort(), [entityKey("exercise", squat), entityKey("workout", legDay)].sort());
-assert.equal(remote.length - ours.length, 3, "the three starter routines");
+assert.equal(remote.length - ours.length, 6, "the six starter routines");
 const pulled = await b.store.getEntity(entityKey("workout", legDay));
 assert.equal(pulled.serverVersion, 1);
 assert.equal(pulled.data.name, "Leg day (edited)");

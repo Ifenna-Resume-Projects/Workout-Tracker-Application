@@ -203,3 +203,4 @@ button.icon.subtle { background: none; border: none; color: var(--muted); width:
 .compare dt { color: var(--muted); }
 .compare dd { margin: 0; }
 @media (max-width: 420px) { .tabs a { padding: 10px 8px; } }
+.unit-select { width: auto; padding: 6px 8px; }

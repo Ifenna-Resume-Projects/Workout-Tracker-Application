@@ -2,6 +2,7 @@ import { formatDuration, setCount, volumeKg } from "../domain";
 import { loadDraft, newDraft, saveDraft } from "../data/drafts";
 import { useAppData, useLive } from "../data/hooks";
 import { navigate } from "../router";
+import { toUnit, useWeightUnit } from "../ui/units";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
@@ -17,6 +18,7 @@ export function HistoryScreen() {
     navigate("/log");
   }
   const exercises = useLive((d) => d.exercises());
+  const unit = useWeightUnit();
 
   if (workouts === undefined) return <p className="muted">Loading…</p>;
   return (
@@ -56,7 +58,7 @@ export function HistoryScreen() {
                   <div className="stats">
                     <span>{formatDuration(Math.max(0, seconds))}</span>
                     <span>{setCount(data)} sets</span>
-                    <span>{volumeKg(data).toLocaleString()} kg</span>
+                    <span>{(Math.round(toUnit(volumeKg(data), unit) * 10) / 10).toLocaleString()} {unit}</span>
                   </div>
                   {names.length > 0 ? <div className="muted small clip">{names.join(" · ")}</div> : null}
                 </a>

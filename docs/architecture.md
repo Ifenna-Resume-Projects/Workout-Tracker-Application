@@ -402,8 +402,9 @@ change.
 | 4. Start from a routine: a draft laid out like it, planned values filled in, `routine_id` set, each exercise's rest time kept for the rest timer; asks before replacing a workout in progress | `Routines.tsx`: `startFromRoutine` |
 | 5. The server checks that a workout's `routine_id` belongs to the user | `SyncService.write` (reference check) |
 
-**Starter routines.** Every new account starts with a push/pull/legs split ("Day 1: Push",
-"Day 2: Pull", "Day 3: Legs"), modelled on the split Chris Bumstead has shared publicly. They
+**Starter routines.** Every new account starts with a six-day push/pull/legs split ("Day 1:
+Push A" to "Day 6: Legs B"; A days lead with chest, back width and quads, B days with
+shoulders, back thickness and hamstrings), modelled on the split Chris Bumstead has shared publicly. They
 are created on the server, so a user who signs in on two devices gets them once, not twice.
 
 | Step | Code |
